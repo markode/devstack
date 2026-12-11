@@ -18,7 +18,7 @@ const details: SiteDetails = {
   site: {
     id: "blog",
     name: "blog",
-    path: "~/Sites/blog",
+    path: "~/devstack_sites/blog",
     domain: "blog.test",
     phpVersion: "8.4",
     https: true,
@@ -28,7 +28,7 @@ const details: SiteDetails = {
   },
   framework: "wordpress",
   frameworkIcon: "WP",
-  absolutePath: "/Users/dev/Sites/blog",
+  absolutePath: "/Users/dev/devstack_sites/blog",
   url: "http://blog.test",
   httpsUrl: "https://blog.test",
   databaseName: "blog",

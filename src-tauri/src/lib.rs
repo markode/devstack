@@ -17,7 +17,8 @@ use std::sync::Arc;
 use commands::{
     append_app_log, apply_dev_stack, apply_next_free_ports, backup_site_database, bootstrap_ctx,
     check_service_ports_cmd, clear_app_log_error_count, clear_app_logs, create_site_cmd,
-    create_wordpress, delete_site_cmd, download_site_database, duplicate_site,
+    create_wordpress, delete_all_sites_cmd, delete_site_cmd, download_site_database, duplicate_site,
+    get_default_sites_root,
     export_all_databases_to_folder, export_database_to_folder, get_app_info, get_app_log_error_count,
     get_app_logs, get_backups_dir, get_databases_folder, get_db_files_settings,
     get_developer_settings, get_hosts_status, get_ports_config, get_service_log, get_site_details,
@@ -342,6 +343,8 @@ pub fn run() {
             repair_site_url_cmd,
             mint_phpmyadmin_signon_url,
             delete_site_cmd,
+            delete_all_sites_cmd,
+            get_default_sites_root,
             open_path_cmd,
             reveal_path_cmd,
             get_app_logs,

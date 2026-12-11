@@ -247,6 +247,21 @@ export async function deleteSite(
   });
 }
 
+export async function deleteAllSites(options: {
+  removeFromDevstack: boolean;
+  dropDatabase: boolean;
+  deleteFolder: boolean;
+}): Promise<{ warnings: string[] }> {
+  return invokeAny<{ warnings: string[] }>(
+    ["delete_all_sites_cmd", "delete_all_sites"],
+    { options },
+  );
+}
+
+export async function getDefaultSitesRoot(): Promise<string> {
+  return invokeAny<string>(["get_default_sites_root", "getDefaultSitesRoot"]);
+}
+
 export async function updateSiteEnvironment(
   siteId: string,
   patch: {

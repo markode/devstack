@@ -325,6 +325,22 @@ export async function deleteSite(
   return api.deleteSite(siteId, options);
 }
 
+export async function deleteAllSites(options: {
+  removeFromDevstack: boolean;
+  dropDatabase: boolean;
+  deleteFolder: boolean;
+}): Promise<{ warnings: string[] }> {
+  if (useMock()) return { warnings: [] };
+  return api.deleteAllSites(options);
+}
+
+export async function getDefaultSitesRoot(): Promise<string> {
+  if (useMock()) {
+    return `/Users/dev/${"devstack_sites"}`;
+  }
+  return api.getDefaultSitesRoot();
+}
+
 export async function createWordpress(
   request: CreateWordPressRequest,
 ): Promise<CreateWordPressResult> {

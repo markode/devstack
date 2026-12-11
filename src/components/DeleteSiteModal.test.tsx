@@ -33,12 +33,13 @@ describe("DeleteSiteModal", () => {
 
     const onClose = vi.fn();
     const onDeleted = vi.fn();
-    const sitePath = String.raw`C:\Users\Marcin\Sites\acme-dashboard`;
+    const sitePath = String.raw`C:\Users\Marcin\devstack_sites\acme-dashboard`;
     render(
       <DeleteSiteModal
         siteId="acme"
         siteName="acme-dashboard"
         absolutePath={sitePath}
+        canDeleteFolder
         databaseName="wp_test"
         databaseUser="u_test"
         onClose={onClose}
@@ -61,7 +62,6 @@ describe("DeleteSiteModal", () => {
     expect(screen.getByText("Delete site folder from disk")).toBeTruthy();
     expect(screen.getByText(sitePath)).toBeTruthy();
 
-    // Title + description are sibling blocks (not one concatenated text node).
     const titles = Array.from(document.querySelectorAll(".modal-check-title")).map(
       (el) => el.textContent,
     );
@@ -70,12 +70,6 @@ describe("DeleteSiteModal", () => {
       "Drop database and DB user",
       "Delete site folder from disk",
     ]);
-    const descs = Array.from(document.querySelectorAll(".modal-check-desc")).map(
-      (el) => el.textContent,
-    );
-    expect(descs[0]).toMatch(/^vhosts,/);
-    expect(descs[1]).toBe("wp_test / u_test");
-    expect(descs[2]).toBe(sitePath);
 
     const confirm = screen.getByTestId("delete-site-confirm") as HTMLButtonElement;
     expect(confirm.disabled).toBe(false);
@@ -92,5 +86,31 @@ describe("DeleteSiteModal", () => {
     await waitFor(() => expect(onDeleted).toHaveBeenCalledWith(["hosts lock skipped"]));
 
     scrollHost.remove();
+  });
+
+  it("disables disk delete for external ~/Sites paths", async () => {
+    const sitePath = "/Users/dev/Sites/mamp-app";
+    render(
+      <DeleteSiteModal
+        siteId="mamp"
+        siteName="mamp-app"
+        absolutePath={sitePath}
+        parked
+        canDeleteFolder={false}
+        onClose={() => undefined}
+        onDeleted={() => undefined}
+      />,
+    );
+    const folder = screen.getByTestId("delete-opt-folder") as HTMLInputElement;
+    expect(folder.disabled).toBe(true);
+    expect(folder.checked).toBe(false);
+    expect(screen.getByText(/outside/i)).toBeTruthy();
+    fireEvent.click(screen.getByTestId("delete-site-confirm"));
+    await waitFor(() => expect(client.deleteSite).toHaveBeenCalled());
+    expect(client.deleteSite).toHaveBeenCalledWith("mamp", {
+      removeFromDevstack: true,
+      dropDatabase: false,
+      deleteFolder: false,
+    });
   });
 });

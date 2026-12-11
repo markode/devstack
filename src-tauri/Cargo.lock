@@ -867,7 +867,7 @@ dependencies = [
 
 [[package]]
 name = "devstack"
-version = "0.3.8"
+version = "0.3.9"
 dependencies = [
  "anyhow",
  "ar",

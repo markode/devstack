@@ -13,7 +13,7 @@ const siteA: SiteDetails = {
   site: {
     id: "a",
     name: "alpha",
-    path: "~/Sites/alpha",
+    path: "~/devstack_sites/alpha",
     domain: "alpha.test",
     https: false,
     status: "running",
@@ -30,7 +30,7 @@ const siteB: SiteDetails = {
   site: {
     id: "b",
     name: "beta",
-    path: "~/Sites/beta",
+    path: "~/devstack_sites/beta",
     domain: "beta.test",
     https: false,
     status: "stopped",
@@ -117,6 +117,7 @@ vi.mock("../client", () => ({
   backupSiteDatabase: vi.fn(),
   restoreSiteDatabase: vi.fn(),
   duplicateSite: vi.fn(),
+  getDefaultSitesRoot: vi.fn(async () => "/Users/dev/devstack_sites"),
 }));
 
 import {

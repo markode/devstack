@@ -250,6 +250,8 @@ export interface SiteDetails {
   phpmyadminUrl?: string | null;
   hasWpConfig: boolean;
   reachability?: SiteReachability | null;
+  /** False for external / parked / MAMP / WAMP / ~/Sites folders. */
+  canDeleteFolder?: boolean;
 }
 
 export interface JobProgress {
@@ -338,6 +340,8 @@ export interface SitesSettings {
   parkedDirs: string[];
   watchEnabled: boolean;
   optInPath: boolean;
+  /** Absolute dedicated sites root (`…/devstack_sites`), when provided by the backend. */
+  defaultSitesRoot?: string;
 }
 
 export interface SitesSettingsPatch {

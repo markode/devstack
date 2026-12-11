@@ -71,8 +71,10 @@ export function ParkedDirsSection({
             <label>
               No parked directories
               <span className="hint">
-                e.g. park <code>~/Sites</code>, then <code>~/Sites/blog</code>{" "}
-                serves at <code>blog.test</code>.
+                e.g. park <code>~/devstack_sites</code>, then{" "}
+                <code>~/devstack_sites/blog</code> serves at{" "}
+                <code>blog.test</code>. Never park MAMP&apos;s{" "}
+                <code>~/Sites</code> or WAMP&apos;s <code>www</code>.
               </span>
             </label>
           </div>
