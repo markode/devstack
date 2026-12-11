@@ -30,12 +30,12 @@ sites root and hard backend guardrails on disk deletion.
 | Symlink / escape | Refuse folder deletes whose resolved target leaves `devstack_sites` |
 | Windows path compare | `path_is_within` uses forward-slash keys (fixes false “external” on Windows) |
 
-## CI results (PR #34 @ `fc82ace`)
+## CI results (PR #34 @ `895a9ce`)
 
 | Check | Result | Run |
 |-------|--------|-----|
-| macOS smoke | **PASS** (29m41s) | [48801697087](https://github.com/markode/devstack/actions/runs/48801697087) |
-| Windows HTTPS smoke | **PASS** (31m34s) | [48801697063](https://github.com/markode/devstack/actions/runs/48801697063) |
+| macOS smoke | **PASS** (31m47s) | [48809778343](https://github.com/markode/devstack/actions/runs/48809778343) |
+| Windows HTTPS smoke | **PASS** (46m6s) | [48809778318](https://github.com/markode/devstack/actions/runs/48809778318) |
 
 Prior head `5879f92` failed Windows cargo tests on path-separator mix (`/` vs `\`);
 fixed in `fc82ace` before merge.
