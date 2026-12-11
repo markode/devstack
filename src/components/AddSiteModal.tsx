@@ -10,6 +10,7 @@ import {
   sameMinorFamily,
   type RuntimeReq,
 } from "../starterRecommendations";
+import { defaultSitePathForSlug } from "../sitesPath";
 import type {
   CreateFromTemplateResult,
   InstalledPackage,
@@ -174,7 +175,7 @@ export function AddSiteModal({
     label: "Empty folder",
   });
   const [name, setName] = useState("my-site");
-  const [path, setPath] = useState("~/Sites/my-site");
+  const [path, setPath] = useState(defaultSitePathForSlug("my-site"));
   const [phpInstalled, setPhpInstalled] = useState(phpInstalledProp);
   const [nodeInstalled, setNodeInstalled] = useState(nodeInstalledProp);
   const [php, setPhp] = useState("");
@@ -222,7 +223,7 @@ export function AddSiteModal({
   useEffect(() => {
     if (pick.type !== "kind" || pick.kind === "park") return;
     const slug = slugify(name) || "site";
-    setPath(`~/Sites/${slug}`);
+    setPath(defaultSitePathForSlug(slug));
   }, [name, pick]);
 
   useEffect(() => {
@@ -321,7 +322,7 @@ export function AddSiteModal({
         const result = await client.cloneSite({
           sourceId: pick.id,
           name: name.trim(),
-          path: path.trim() || `~/Sites/${slugify(name.trim()) || "site"}`,
+          path: path.trim() || defaultSitePathForSlug(slugify(name.trim()) || "site"),
           phpVersion: php || undefined,
         });
         await onCreatedFromTemplate({

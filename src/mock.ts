@@ -546,7 +546,7 @@ let sites: SiteRecord[] = [
   {
     id: "acme-dashboard",
     name: "acme-dashboard",
-    path: "~/Sites/acme-dashboard",
+    path: "~/devstack_sites/acme-dashboard",
     domain: "acme-dashboard.test",
     phpVersion: "8.5",
     nodeVersion: "24",
@@ -560,7 +560,7 @@ let sites: SiteRecord[] = [
   {
     id: "blog",
     name: "blog",
-    path: "~/Sites/blog",
+    path: "~/devstack_sites/blog",
     domain: "blog.test",
     phpVersion: "8.4",
     nodeVersion: null,
@@ -576,7 +576,7 @@ let sites: SiteRecord[] = [
   {
     id: "api-kit",
     name: "api-kit",
-    path: "~/Sites/api-kit",
+    path: "~/devstack_sites/api-kit",
     domain: "api-kit.test",
     phpVersion: "8.3",
     https: false,
@@ -676,6 +676,7 @@ function toDetails(s: SiteRecord): SiteDetails {
         ? `https://phpmyadmin.test/devstack-signon.php?db=${s.databaseName}`
         : null,
     hasWpConfig: framework === "wordpress",
+    canDeleteFolder: String(s.path).includes("devstack_sites"),
   };
 }
 
@@ -763,7 +764,7 @@ export async function mockCreateWordpress(
   const site: SiteRecord = {
     id,
     name: request.name,
-    path: request.path || `~/Sites/${id}`,
+    path: request.path || `~/devstack_sites/${id}`,
     domain: request.domain || `${id}.test`,
     phpVersion: request.phpVersion || "8.4",
     https: true,
@@ -1005,7 +1006,7 @@ export function mockUpdateBackupSettings(
 
 export function mockXdebugHints(siteId: string): XdebugLaunchHints {
   const site = sites.find((s) => s.id === siteId);
-  const root = site?.path.replace("~", "/Users/dev") ?? "/Users/dev/Sites/app";
+  const root = site?.path.replace("~", "/Users/dev") ?? "/Users/dev/devstack_sites/app";
   return {
     siteId,
     phpVersion: site?.phpVersion ?? "8.5",
@@ -1165,7 +1166,7 @@ export async function mockCreateFromTemplate(
   const site: SiteRecord = {
     id,
     name: req.name,
-    path: `~/Sites/${id}/public`,
+    path: `~/devstack_sites/${id}/public`,
     domain: `${id}.test`,
     phpVersion: req.phpVersion ?? "8.3",
     https: true,
@@ -1179,7 +1180,7 @@ export async function mockCreateFromTemplate(
   return {
     site,
     kind: req.kind,
-    projectPath: `~/Sites/${id}`,
+    projectPath: `~/devstack_sites/${id}`,
     docroot: site.path,
     url: `https://${site.domain}`,
     database: {

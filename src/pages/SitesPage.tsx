@@ -6,8 +6,10 @@ import {
   useAsyncJob,
 } from "../components/AsyncModal";
 import { AddSiteModal } from "../components/AddSiteModal";
+import { DeleteAllSitesModal } from "../components/DeleteAllSitesModal";
 import { DeleteSiteModal } from "../components/DeleteSiteModal";
 import { Modal } from "../components/Modal";
+import { defaultSitePathForSlug } from "../sitesPath";
 import { PortConflictDialog } from "../components/PortConflictDialog";
 import { MobilePreviewModal } from "../components/MobilePreviewModal";
 import { SiteBackupsPanel } from "../components/SiteBackupsPanel";
@@ -79,6 +81,8 @@ export function SitesPage({
   const [showAddSite, setShowAddSite] = useState(false);
   const [showDuplicate, setShowDuplicate] = useState(false);
   const [showTemplates, setShowTemplates] = useState(false);
+  const [showDeleteAll, setShowDeleteAll] = useState(false);
+  const [managedSitesRoot, setManagedSitesRoot] = useState<string | null>(null);
   const [templateResult, setTemplateResult] =
     useState<CreateFromTemplateResult | null>(null);
   const [mobileSite, setMobileSite] = useState<{ id: string; name: string } | null>(
@@ -97,6 +101,10 @@ export function SitesPage({
   const wasActive = useRef(active);
   /** Sync guard — `busy` state alone can race before the next render. */
   const stackOpInflight = useRef(false);
+
+  useEffect(() => {
+    void client.getDefaultSitesRoot().then(setManagedSitesRoot).catch(() => {});
+  }, []);
 
   const refresh = async () => {
     try {
@@ -569,6 +577,18 @@ export function SitesPage({
           >
             New WordPress
           </button>
+          {details.length > 0 ? (
+            <button
+              type="button"
+              className="btn btn-install"
+              disabled={busy}
+              data-testid="delete-all-sites"
+              title="Remove every site from DevStack (disk delete is opt-in and gated)"
+              onClick={() => setShowDeleteAll(true)}
+            >
+              Delete all sites
+            </button>
+          ) : null}
         </div>
       </div>
       {hosts && !hosts.ok ? (
@@ -757,6 +777,19 @@ export function SitesPage({
           }}
         />
       ) : null}
+
+      {showDeleteAll ? (
+        <DeleteAllSitesModal
+          sites={details}
+          managedSitesRoot={managedSitesRoot}
+          onClose={() => setShowDeleteAll(false)}
+          onDeleted={(warnings) => {
+            setShowDeleteAll(false);
+            if (warnings.length) setError(warnings.join(" · "));
+            void refresh();
+          }}
+        />
+      ) : null}
     </div>
   );
 }
@@ -806,7 +839,7 @@ function NewWordpressModal({
   const job = useAsyncJob();
   const [name, setName] = useState("my-site");
   const [domain, setDomain] = useState("my-site.test");
-  const [path, setPath] = useState("~/Sites/my-site");
+  const [path, setPath] = useState(defaultSitePathForSlug("my-site"));
   const [php, setPhp] = useState(
     phpInstalled[0] ? runtimeValue(phpInstalled[0]) : "",
   );
@@ -819,7 +852,7 @@ function NewWordpressModal({
       .replace(/[^a-z0-9]+/g, "-")
       .replace(/^-|-$/g, "");
     setDomain(`${slug || "site"}.test`);
-    setPath(`~/Sites/${slug || "site"}`);
+    setPath(defaultSitePathForSlug(slug || "site"));
   }, [name]);
 
   return (
@@ -958,7 +991,7 @@ function DuplicateModal({
   );
   const [name, setName] = useState("copy-site");
   const [domain, setDomain] = useState("copy-site.test");
-  const [path, setPath] = useState("~/Sites/copy-site");
+  const [path, setPath] = useState(defaultSitePathForSlug("copy-site"));
   const [php, setPhp] = useState(
     phpInstalled[0] ? runtimeValue(phpInstalled[0]) : "",
   );
@@ -970,7 +1003,7 @@ function DuplicateModal({
       .replace(/[^a-z0-9]+/g, "-")
       .replace(/^-|-$/g, "");
     setDomain(`${slug || "site"}.test`);
-    setPath(`~/Sites/${slug || "site"}`);
+    setPath(defaultSitePathForSlug(slug || "site"));
   }, [name]);
 
   return (
@@ -1778,6 +1811,7 @@ function SiteDetail({
           parked={Boolean(site.parked)}
           databaseName={dbName}
           databaseUser={details.databaseUser ?? site.databaseUser ?? dbName}
+          canDeleteFolder={details.canDeleteFolder}
           onClose={() => setShowDelete(false)}
           onDeleted={(warnings) => {
             setShowDelete(false);

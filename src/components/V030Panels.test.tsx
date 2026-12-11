@@ -12,7 +12,7 @@ afterEach(cleanup);
 const site: SiteRecord = {
   id: "blog",
   name: "blog",
-  path: "~/Sites/blog",
+  path: "~/devstack_sites/blog",
   domain: "blog.test",
   https: true,
   tld: "test",

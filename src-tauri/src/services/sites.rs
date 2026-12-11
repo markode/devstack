@@ -45,6 +45,10 @@ pub struct SiteDetails {
     pub has_wp_config: bool,
     #[serde(default)]
     pub reachability: Option<SiteReachability>,
+    /// True when the site folder lives inside `~/devstack_sites` and may be
+    /// removed from disk. External / parked / MAMP / WAMP / `~/Sites` paths are false.
+    #[serde(default)]
+    pub can_delete_folder: bool,
 }
 
 pub fn detect_framework(path: &Path) -> (String, String) {
@@ -157,6 +161,8 @@ pub fn detect_site(site: &SiteRecord) -> SiteDetails {
     let url = crate::services::ports::format_url("http", &site.domain, http_port);
     let https_url = crate::services::ports::format_url("https", &site.domain, https_port);
 
+    let can_delete_folder = crate::services::site_paths::can_delete_site_folder(&abs);
+
     SiteDetails {
         site: updated,
         framework,
@@ -169,6 +175,7 @@ pub fn detect_site(site: &SiteRecord) -> SiteDetails {
         phpmyadmin_url: pma,
         has_wp_config: has_wp,
         reachability: None,
+        can_delete_folder,
     }
 }
 
@@ -1301,18 +1308,49 @@ pub fn delete_site_with_options(
 
     if opts.delete_folder {
         let folder = crate::paths_util::expand_home(&site.path);
-        // Parked folders are only removed when this box is checked (caller opted in).
-        if folder.exists() {
-            // Best-effort: clear read-only / briefly wait for Windows file locks.
-            if let Err(e) = remove_path_with_retry(&folder, 8) {
-                warnings.push(format!(
-                    "could not delete folder {}: {e}",
-                    folder.display()
-                ));
+        match crate::services::site_paths::assert_site_folder_deletable(&folder) {
+            Err(e) => {
+                // Never touch MAMP / WAMP / ~/Sites / paths outside devstack_sites.
+                warnings.push(e.to_string());
+            }
+            Ok(()) => {
+                if folder.exists() {
+                    // Best-effort: clear read-only / briefly wait for Windows file locks.
+                    if let Err(e) = remove_path_with_retry(&folder, 8) {
+                        warnings.push(format!(
+                            "could not delete folder {}: {e}",
+                            folder.display()
+                        ));
+                    }
+                }
             }
         }
     }
 
+    Ok(DeleteSiteResult { warnings })
+}
+
+/// Remove every site from DevStack. Disk deletion is opt-in and still gated by
+/// [`crate::services::site_paths::assert_site_folder_deletable`] — folders outside
+/// `devstack_sites` (including `~/Sites`, MAMP, WAMP) are never removed.
+pub fn delete_all_sites_with_options(
+    paths: &Paths,
+    state: &mut AppState,
+    opts: &DeleteSiteOptions,
+) -> Result<DeleteSiteResult> {
+    if !opts.remove_from_devstack {
+        return Err(DevStackError::Message(
+            "removeFromDevstack must be checked — nothing to do".into(),
+        ));
+    }
+    let ids: Vec<String> = state.sites.iter().map(|s| s.id.clone()).collect();
+    let mut warnings = Vec::new();
+    for id in ids {
+        match delete_site_with_options(paths, state, &id, opts) {
+            Ok(r) => warnings.extend(r.warnings),
+            Err(e) => warnings.push(format!("{id}: {e}")),
+        }
+    }
     Ok(DeleteSiteResult { warnings })
 }
 
@@ -1558,5 +1596,136 @@ mod tests {
         assert!(excerpt.contains("connect() failed"));
         assert!(!excerpt.contains("mailpit"));
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn delete_folder_refuses_legacy_sites_and_preserves_disk() {
+        let data = temp_dir("delete-guard-data");
+        let paths = Paths::from_root(data.clone()).unwrap();
+        let home = dirs::home_dir().unwrap_or_else(|| PathBuf::from("."));
+        let legacy_site = home
+            .join(crate::services::site_paths::LEGACY_SITES_DIR_NAME)
+            .join(format!("devstack-delete-guard-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&legacy_site);
+        fs::create_dir_all(&legacy_site).unwrap();
+        fs::write(legacy_site.join("keep.txt"), "mamp").unwrap();
+
+        let mut state = AppState::default();
+        state.sites.push(SiteRecord {
+            id: "mamp-site".into(),
+            name: "mamp-site".into(),
+            path: legacy_site.clone(),
+            domain: "mamp-site.test".into(),
+            php_version: None,
+            node_version: None,
+            https: true,
+            web_server: Some("nginx".into()),
+            framework: None,
+            database_engine: None,
+            database_name: None,
+            database_user: None,
+            database_password: None,
+            status: "stopped".into(),
+            is_template: false,
+            parked: true,
+            xdebug: false,
+            tld: "test".into(),
+            aliases: Vec::new(),
+            wildcard: false,
+        });
+
+        let result = delete_site_with_options(
+            &paths,
+            &mut state,
+            "mamp-site",
+            &DeleteSiteOptions {
+                remove_from_devstack: true,
+                drop_database: false,
+                delete_folder: true,
+            },
+        )
+        .unwrap();
+        assert!(state.sites.is_empty());
+        assert!(
+            legacy_site.join("keep.txt").exists(),
+            "legacy ~/Sites folder must survive delete_folder"
+        );
+        assert!(
+            result.warnings.iter().any(|w| w.contains("refusing")),
+            "expected refusal warning, got {:?}",
+            result.warnings
+        );
+        let _ = fs::remove_dir_all(&legacy_site);
+        let _ = fs::remove_dir_all(&data);
+    }
+
+    #[test]
+    fn delete_all_refuses_external_folders_keeps_managed() {
+        let data = temp_dir("delete-all-guard");
+        let paths = Paths::from_root(data.clone()).unwrap();
+        let home = dirs::home_dir().unwrap_or_else(|| PathBuf::from("."));
+        let managed_root = home.join(crate::services::site_paths::MANAGED_SITES_DIR_NAME);
+        let managed = managed_root.join(format!("ok-{}", std::process::id()));
+        let external = home
+            .join(crate::services::site_paths::LEGACY_SITES_DIR_NAME)
+            .join(format!("ext-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&managed);
+        let _ = fs::remove_dir_all(&external);
+        fs::create_dir_all(&managed).unwrap();
+        fs::create_dir_all(&external).unwrap();
+        fs::write(managed.join("a.txt"), "ok").unwrap();
+        fs::write(external.join("b.txt"), "ext").unwrap();
+
+        let mut state = AppState::default();
+        for (id, path, parked) in [
+            ("ok", managed.clone(), false),
+            ("ext", external.clone(), true),
+        ] {
+            state.sites.push(SiteRecord {
+                id: id.into(),
+                name: id.into(),
+                path,
+                domain: format!("{id}.test"),
+                php_version: None,
+                node_version: None,
+                https: true,
+                web_server: Some("nginx".into()),
+                framework: None,
+                database_engine: None,
+                database_name: None,
+                database_user: None,
+                database_password: None,
+                status: "stopped".into(),
+                is_template: false,
+                parked,
+                xdebug: false,
+                tld: "test".into(),
+                aliases: Vec::new(),
+                wildcard: false,
+            });
+        }
+
+        let result = delete_all_sites_with_options(
+            &paths,
+            &mut state,
+            &DeleteSiteOptions {
+                remove_from_devstack: true,
+                drop_database: false,
+                delete_folder: true,
+            },
+        )
+        .unwrap();
+        assert!(state.sites.is_empty());
+        assert!(
+            !managed.exists(),
+            "managed folder under devstack_sites should be removed"
+        );
+        assert!(
+            external.join("b.txt").exists(),
+            "external ~/Sites folder must not be deleted"
+        );
+        assert!(result.warnings.iter().any(|w| w.contains("refusing")));
+        let _ = fs::remove_dir_all(&external);
+        let _ = fs::remove_dir_all(&data);
     }
 }

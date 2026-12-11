@@ -24,6 +24,7 @@ pub mod process;
 pub mod progress;
 pub mod share;
 pub mod site_backup;
+pub mod site_paths;
 pub mod sites;
 pub mod stack;
 pub mod templates;

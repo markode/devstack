@@ -36,7 +36,8 @@ pub struct AppState {
     /// Set after the first-launch `welcome.test` site has been seeded (or
     /// skipped). Prevents recreating the site after the user deletes it.
     pub welcome_site_seeded: bool,
-    /// Valet-style parked folders (`~/Sites/*` → `*.test`).
+    /// Valet-style parked folders (`~/devstack_sites/*` → `*.test`).
+    /// Never defaults to `~/Sites` (MAMP PRO) or WAMP `www`.
     pub sites_settings: SitesSettings,
     /// Full-site backup folder / schedule.
     pub backup_settings: BackupSettings,
@@ -75,7 +76,9 @@ pub struct SitesSettings {
 impl Default for SitesSettings {
     fn default() -> Self {
         Self {
-            parked_dirs: vec![default_sites_root()],
+            // Empty by default — never auto-park ~/Sites, MAMP, or WAMP trees.
+            // Users opt in via Settings → Parked directories.
+            parked_dirs: Vec::new(),
             watch_enabled: true,
             opt_in_path: false,
         }
@@ -561,6 +564,8 @@ pub fn load_state(path: &Path) -> Result<AppState> {
     // Fill legacy `php_version: null` from the installed default when possible.
     // Callers (bootstrap / list / apply) persist via save_state.
     let _ = crate::services::php_runtime::migrate_null_php_versions(&mut state);
+    // Drop legacy ~/Sites (and MAMP/WAMP) parked dirs — never delete those folders.
+    let _ = crate::services::site_paths::migrate_parked_dirs(&mut state.sites_settings.parked_dirs);
     Ok(state)
 }
 
@@ -675,10 +680,14 @@ pub fn ensure_demo_site(state: &mut AppState) {
     }
 }
 
+/// Dedicated DevStack sites folder — never `~/Sites` (MAMP PRO) or WAMP `www`.
+///
+/// - macOS / Linux: `~/devstack_sites`
+/// - Windows: `%USERPROFILE%\devstack_sites`
 pub fn default_sites_root() -> PathBuf {
     dirs::home_dir()
         .unwrap_or_else(|| PathBuf::from("."))
-        .join("Sites")
+        .join(crate::services::site_paths::MANAGED_SITES_DIR_NAME)
 }
 
 pub fn remove_dir_if_exists(path: &Path) -> Result<()> {

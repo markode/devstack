@@ -39,7 +39,8 @@ use crate::services::backup::{
 };
 use crate::services::progress::{JobProgress, JobProgressFn};
 use crate::services::sites::{
-    create_site, delete_site_with_options, detect_site, refresh_site_metadata, DeleteSiteOptions,
+    create_site, delete_all_sites_with_options, delete_site_with_options, detect_site,
+    refresh_site_metadata, DeleteSiteOptions,
     DeleteSiteResult, SiteDetails,
 };
 use crate::services::stack::{
@@ -1217,6 +1218,30 @@ pub async fn delete_site_cmd(
 }
 
 #[tauri::command]
+pub async fn delete_all_sites_cmd(
+    ctx: State<'_, Arc<AppCtx>>,
+    options: Option<DeleteSiteOptions>,
+) -> Result<DeleteSiteResult> {
+    let opts = options.unwrap_or_default();
+    let mut state = ctx.state.lock().await;
+    let result = delete_all_sites_with_options(&ctx.paths, &mut state, &opts)?;
+    save_state(&ctx.paths.state_file, &state)?;
+    let _ = dns::sync_hosts_and_trust_ca(&ctx.paths, &state);
+    let _ = crate::services::nginx::reload_nginx(&ctx.paths, &mut state);
+    let _ = crate::services::httpd::reload_apache(&ctx.paths, &mut state);
+    if !state.sites.iter().any(crate::services::httpd::site_uses_apache) {
+        let _ = crate::services::httpd::stop_apache(&ctx.paths, &mut state);
+    }
+    save_state(&ctx.paths.state_file, &state)?;
+    Ok(result)
+}
+
+#[tauri::command]
+pub async fn get_default_sites_root() -> Result<String> {
+    Ok(crate::config::default_sites_root().display().to_string())
+}
+
+#[tauri::command]
 pub async fn mint_phpmyadmin_signon_url(
     ctx: State<'_, Arc<AppCtx>>,
     site_id: String,
@@ -1408,6 +1433,10 @@ pub async fn update_sites_settings(
             .filter(|d| !d.trim().is_empty())
             .map(PathBuf::from)
             .collect();
+        // Never persist legacy ~/Sites / MAMP / WAMP as parked roots.
+        let _ = crate::services::site_paths::migrate_parked_dirs(
+            &mut state.sites_settings.parked_dirs,
+        );
     }
     if let Some(v) = watch_enabled {
         state.sites_settings.watch_enabled = v;
