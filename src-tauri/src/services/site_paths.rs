@@ -4,7 +4,7 @@
 //! `%USERPROFILE%\devstack_sites` (Windows). Legacy `~/Sites` (MAMP PRO),
 //! MAMP htdocs, and WAMP `www` are never defaulted, auto-parked, or deleted.
 
-use std::path::{Component, Path, PathBuf};
+use std::path::{Path, PathBuf};
 
 use crate::config::default_sites_root;
 use crate::error::{DevStackError, Result};
@@ -180,39 +180,50 @@ fn path_is_within(child: &Path, root: &Path) -> bool {
     if child_n == root_n {
         return true;
     }
-    let sep = if cfg!(windows) { '\\' } else { '/' };
-    child_n.starts_with(&format!("{root_n}{sep}"))
+    // `path_key` always uses `/`, including on Windows — never mix in `\`.
+    child_n.starts_with(&format!("{root_n}/"))
 }
 
 fn normalize_for_compare(path: &Path) -> String {
     let expanded = expand_home(path);
     // Prefer canonicalize when the path (or parents) exist so symlink escapes
     // are visible; fall back to logical normalize.
-    let abs = if let Ok(c) = std::fs::canonicalize(&expanded) {
-        simplify(&c)
+    let abs = if expanded.exists() {
+        if let Ok(c) = std::fs::canonicalize(&expanded) {
+            simplify(&c)
+        } else {
+            resolve_existing_prefix(&expanded)
+        }
     } else {
-        // Canonicalize the longest existing prefix, then append the rest.
         resolve_existing_prefix(&expanded)
     };
     path_key(&abs)
 }
 
+/// Walk parents via `parent()`/`file_name()` — never rebuild from
+/// `Component` lists (Windows `Prefix` + `RootDir` reconstruction is fragile).
 fn resolve_existing_prefix(path: &Path) -> PathBuf {
-    let mut components: Vec<Component<'_>> = path.components().collect();
-    while !components.is_empty() {
-        let candidate: PathBuf = components.iter().collect();
-        if let Ok(c) = std::fs::canonicalize(&candidate) {
+    let mut suffix: Vec<std::ffi::OsString> = Vec::new();
+    let mut cur = path.to_path_buf();
+    loop {
+        if let Ok(c) = std::fs::canonicalize(&cur) {
             let mut out = simplify(&c);
-            // Append remaining logical components after the resolved prefix.
-            let full: Vec<Component<'_>> = path.components().collect();
-            if components.len() < full.len() {
-                for c in &full[components.len()..] {
-                    out.push(c.as_os_str());
-                }
+            for part in suffix.iter().rev() {
+                out.push(part);
             }
             return out;
         }
-        components.pop();
+        let Some(name) = cur.file_name().map(|n| n.to_os_string()) else {
+            break;
+        };
+        let Some(parent) = cur.parent() else {
+            break;
+        };
+        if parent == cur.as_path() {
+            break;
+        }
+        suffix.push(name);
+        cur = parent.to_path_buf();
     }
     normalize_existing(path)
 }
@@ -277,7 +288,22 @@ mod tests {
         let home = dirs::home_dir().unwrap_or_else(|| PathBuf::from("."));
         let managed = home.join(MANAGED_SITES_DIR_NAME).join("blog");
         let legacy = home.join(LEGACY_SITES_DIR_NAME).join("mamp-site");
-        assert!(can_delete_site_folder(&managed));
+        assert!(
+            path_is_within(&managed, &managed_sites_root()),
+            "managed={} root={} keys=({}, {})",
+            managed.display(),
+            managed_sites_root().display(),
+            normalize_for_compare(&managed),
+            normalize_for_compare(&managed_sites_root()),
+        );
+        assert!(
+            can_delete_site_folder(&managed),
+            "expected deletable: {}",
+            assert_site_folder_deletable(&managed)
+                .err()
+                .map(|e| e.to_string())
+                .unwrap_or_default()
+        );
         assert!(!can_delete_site_folder(&legacy));
         assert!(assert_site_folder_deletable(&legacy).is_err());
         assert!(assert_site_folder_deletable(&home.join(LEGACY_SITES_DIR_NAME)).is_err());
