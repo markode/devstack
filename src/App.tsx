@@ -1,70 +1,90 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { PageHeader } from "./components/PageHeader";
-import { Sidebar } from "./components/Sidebar";
-import { GeneralPage, PlaceholderPage } from "./pages/GeneralPage";
-import { PhpPage } from "./pages/PhpPage";
-import { JavaScriptPage } from "./pages/JavaScriptPage";
+import { NavRail, type PrimaryNavId } from "./components/NavRail";
 import { ServicesPage } from "./pages/ServicesPage";
 import { SitesPage } from "./pages/SitesPage";
-import { LogsPage } from "./pages/LogsPage";
-import { AboutPage } from "./pages/AboutPage";
-import { BackupsPage } from "./pages/BackupsPage";
-import { DumpsPage } from "./pages/DumpsPage";
 import { MailpitPage } from "./pages/MailpitPage";
-import { SharingPage } from "./pages/SharingPage";
-import { PerformancePage } from "./pages/PerformancePage";
-import { HostingPage } from "./pages/HostingPage";
+import {
+  isSettingsSection,
+  SettingsPage,
+  type SettingsSectionId,
+} from "./pages/SettingsPage";
 import { AppDataProvider, useAppData } from "./store/AppData";
 import * as client from "./client";
 import { detectPlatform, type AppPlatform } from "./platform";
 import type { DeveloperSettings, SectionId } from "./types";
 
-const TITLES: Record<SectionId, string> = {
-  general: "General",
-  php: "PHP",
-  javascript: "JavaScript",
-  services: "Services",
-  sites: "Sites",
-  logs: "Logs",
-  ai: "AI",
-  pro: "Pro",
-  sharing: "Sharing",
-  mail: "Mail",
-  dumps: "Dumps",
-  backups: "Backups",
-  performance: "Performance",
-  hosting: "Hosting",
-  shortcuts: "Shortcuts",
-  about: "About",
+const PRIMARY: PrimaryNavId[] = ["sites", "services", "mail", "settings"];
+
+const TITLES: Record<PrimaryNavId, string> = {
+  sites: "DevStack",
+  services: "DevStack",
+  mail: "DevStack",
+  settings: "DevStack",
 };
 
-/** Sections kept mounted (hidden) after first visit so local + cached state survives. */
-const KEEP_ALIVE: SectionId[] = [
-  "sites",
-  "services",
-  "php",
-  "javascript",
-  "logs",
-  "mail",
-  "dumps",
-  "performance",
-];
+/** Legacy top-level hashes that now live under Settings. */
+const LEGACY_TO_SETTINGS: Record<string, SettingsSectionId> = {
+  general: "general",
+  php: "php",
+  javascript: "javascript",
+  logs: "logs",
+  dumps: "dumps",
+  backups: "backups",
+  performance: "performance",
+  sharing: "sharing",
+  hosting: "hosting",
+  about: "about",
+  ai: "ai",
+  pro: "pro",
+  shortcuts: "shortcuts",
+};
 
-const SECTIONS = Object.keys(TITLES) as SectionId[];
+function parseHash(): {
+  primary: PrimaryNavId;
+  settingsSection: SettingsSectionId;
+  siteId: string | null;
+} {
+  const raw = window.location.hash.replace(/^#\/?/, "");
+  const parts = raw.split("/").filter(Boolean);
+  const top = (parts[0] || "sites").toLowerCase();
 
-function sectionFromHash(): SectionId {
-  const raw = window.location.hash.replace(/^#\/?/, "").toLowerCase();
-  const top = raw.split("/")[0] || "";
-  if (SECTIONS.includes(top as SectionId)) return top as SectionId;
-  return "php";
+  if (top === "settings") {
+    const sub = (parts[1] || "general").toLowerCase();
+    return {
+      primary: "settings",
+      settingsSection: isSettingsSection(sub) ? sub : "general",
+      siteId: null,
+    };
+  }
+  if (PRIMARY.includes(top as PrimaryNavId)) {
+    return {
+      primary: top as PrimaryNavId,
+      settingsSection: "general",
+      siteId: top === "sites" && parts[1] ? parts[1] : null,
+    };
+  }
+  if (LEGACY_TO_SETTINGS[top]) {
+    return {
+      primary: "settings",
+      settingsSection: LEGACY_TO_SETTINGS[top],
+      siteId: null,
+    };
+  }
+  return { primary: "sites", settingsSection: "general", siteId: null };
 }
 
-/** Optional deep-link: #/sites/<siteId> */
-export function siteIdFromHash(): string | null {
-  const raw = window.location.hash.replace(/^#\/?/, "");
-  const parts = raw.split("/");
-  if (parts[0]?.toLowerCase() === "sites" && parts[1]) return parts[1];
-  return null;
+function hashFor(
+  primary: PrimaryNavId,
+  opts?: { settingsSection?: SettingsSectionId; siteId?: string | null },
+): string {
+  if (primary === "settings") {
+    return `#/settings/${opts?.settingsSection ?? "general"}`;
+  }
+  if (primary === "sites" && opts?.siteId) {
+    return `#/sites/${opts.siteId}`;
+  }
+  return `#/${primary}`;
 }
 
 function KeepAlivePane({
@@ -73,9 +93,9 @@ function KeepAlivePane({
   visited,
   children,
 }: {
-  id: SectionId;
-  active: SectionId;
-  visited: ReadonlySet<SectionId>;
+  id: PrimaryNavId;
+  active: PrimaryNavId;
+  visited: ReadonlySet<PrimaryNavId>;
   children: ReactNode;
 }) {
   if (!visited.has(id) && active !== id) return null;
@@ -93,10 +113,14 @@ function KeepAlivePane({
 }
 
 function AppShell() {
-  const [section, setSection] = useState<SectionId>(sectionFromHash);
-  const [siteDeepLink, setSiteDeepLink] = useState<string | null>(siteIdFromHash);
-  const [visited, setVisited] = useState<Set<SectionId>>(
-    () => new Set<SectionId>([sectionFromHash()]),
+  const initial = parseHash();
+  const [primary, setPrimary] = useState<PrimaryNavId>(initial.primary);
+  const [settingsSection, setSettingsSection] = useState<SettingsSectionId>(
+    initial.settingsSection,
+  );
+  const [siteDeepLink, setSiteDeepLink] = useState<string | null>(initial.siteId);
+  const [visited, setVisited] = useState<Set<PrimaryNavId>>(
+    () => new Set<PrimaryNavId>([initial.primary]),
   );
   const [developer, setDeveloper] = useState<DeveloperSettings>({
     showLogsTab: true,
@@ -104,6 +128,7 @@ function AppShell() {
   });
   const [logErrors, setLogErrors] = useState(0);
   const [platform, setPlatform] = useState<AppPlatform>(() => detectPlatform());
+  const [version, setVersion] = useState("0.4.0");
   const { sites } = useAppData();
   const sitesBusy = sites.refreshing || sites.probing;
 
@@ -111,6 +136,7 @@ function AppShell() {
     void client
       .getAppInfo()
       .then((info) => {
+        if (info.version) setVersion(info.version);
         const os = (info.os || "").toLowerCase();
         if (os.includes("win")) setPlatform("windows");
         else if (os.includes("mac") || os.includes("darwin")) setPlatform("macos");
@@ -138,52 +164,81 @@ function AppShell() {
 
   useEffect(() => {
     const onHash = () => {
-      const next = sectionFromHash();
-      setSection(next);
-      setSiteDeepLink(siteIdFromHash());
+      const next = parseHash();
+      // Rewrite legacy hashes into the Settings tree.
+      if (LEGACY_TO_SETTINGS[window.location.hash.replace(/^#\/?/, "").split("/")[0]?.toLowerCase() ?? ""]) {
+        const target = hashFor("settings", {
+          settingsSection: next.settingsSection,
+        });
+        if (window.location.hash !== target) {
+          window.location.hash = target;
+          return;
+        }
+      }
+      setPrimary(next.primary);
+      setSettingsSection(next.settingsSection);
+      setSiteDeepLink(next.siteId);
       setVisited((prev) => {
-        if (prev.has(next)) return prev;
+        if (prev.has(next.primary)) return prev;
         const copy = new Set(prev);
-        copy.add(next);
+        copy.add(next.primary);
         return copy;
       });
     };
     window.addEventListener("hashchange", onHash);
     if (!window.location.hash) {
-      window.location.hash = `#/${section}`;
+      window.location.hash = hashFor(primary, {
+        settingsSection,
+        siteId: siteDeepLink,
+      });
+    } else {
+      onHash();
     }
     return () => window.removeEventListener("hashchange", onHash);
-  }, [section]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- boot once
+  }, []);
 
-  useEffect(() => {
-    setVisited((prev) => {
-      if (prev.has(section)) return prev;
-      const copy = new Set(prev);
-      copy.add(section);
-      return copy;
-    });
-  }, [section]);
-
-  const select = (id: SectionId) => {
-    setSection(id);
+  const selectPrimary = (id: PrimaryNavId) => {
+    void client
+      .appendAppLog("info", "ui", `rail select ${id}`)
+      .catch(() => {});
+    setPrimary(id);
     setVisited((prev) => {
       if (prev.has(id)) return prev;
       const copy = new Set(prev);
       copy.add(id);
       return copy;
     });
-    window.location.hash = `#/${id}`;
+    window.location.hash = hashFor(id, {
+      settingsSection: id === "settings" ? settingsSection : undefined,
+    });
   };
 
-  const ephemeral = !KEEP_ALIVE.includes(section);
-
-  const selectLogged = (id: SectionId) => {
+  const selectSettings = (id: SettingsSectionId) => {
     void client
-      .appendAppLog("info", "ui", `sidebar select ${id}`)
+      .appendAppLog("info", "ui", `settings select ${id}`)
       .catch(() => {});
-    if (id === "logs") setLogErrors(0);
-    select(id);
+    setSettingsSection(id);
+    setPrimary("settings");
+    window.location.hash = hashFor("settings", { settingsSection: id });
   };
+
+  // Expose for deep-links from site detail (Install PHP → settings/php).
+  useEffect(() => {
+    (window as unknown as { __devstackNavigate?: (s: SectionId) => void }).__devstackNavigate =
+      (section: SectionId) => {
+        if (section === "sites" || section === "services" || section === "mail") {
+          selectPrimary(section);
+          return;
+        }
+        if (isSettingsSection(section)) {
+          selectSettings(section);
+        }
+      };
+    return () => {
+      delete (window as unknown as { __devstackNavigate?: unknown }).__devstackNavigate;
+    };
+  });
 
   return (
     <div
@@ -191,86 +246,55 @@ function AppShell() {
       data-platform={platform}
       data-testid="app-shell"
     >
-      <Sidebar
-        active={section}
-        onSelect={selectLogged}
-        showLogsTab={developer.showLogsTab}
-        logErrorCount={section === "logs" ? 0 : logErrors}
+      <PageHeader
+        title={TITLES[primary]}
+        meta={
+          primary === "sites" && sites.loaded
+            ? `${sites.details.length} ${
+                sites.details.length === 1 ? "site" : "sites"
+              }`
+            : undefined
+        }
+        refreshing={sitesBusy}
         platform={platform}
+        showWindowControls={platform === "windows"}
       />
-      <main className="content">
-        <PageHeader
-          title={TITLES[section]}
-          meta={
-            section === "sites" && sites.loaded
-              ? `${sites.details.length} ${
-                  sites.details.length === 1 ? "site" : "sites"
-                }`
-              : undefined
-          }
-          refreshing={sitesBusy}
+      <div className="app-body">
+        <NavRail
+          active={primary}
+          onSelect={selectPrimary}
+          version={version}
           platform={platform}
-          showWindowControls={platform === "windows"}
         />
-        <div className="content-body">
-          <KeepAlivePane id="sites" active={section} visited={visited}>
-            <SitesPage
-              initialSiteId={siteDeepLink}
-              active={section === "sites"}
-            />
-          </KeepAlivePane>
-          <KeepAlivePane id="services" active={section} visited={visited}>
-            <ServicesPage />
-          </KeepAlivePane>
-          <KeepAlivePane id="php" active={section} visited={visited}>
-            <PhpPage />
-          </KeepAlivePane>
-          <KeepAlivePane id="javascript" active={section} visited={visited}>
-            <JavaScriptPage />
-          </KeepAlivePane>
-          <KeepAlivePane id="logs" active={section} visited={visited}>
-            <LogsPage active={section === "logs"} />
-          </KeepAlivePane>
-          <KeepAlivePane id="mail" active={section} visited={visited}>
-            <MailpitPage active={section === "mail"} />
-          </KeepAlivePane>
-          <KeepAlivePane id="dumps" active={section} visited={visited}>
-            <DumpsPage active={section === "dumps"} />
-          </KeepAlivePane>
-          <KeepAlivePane id="performance" active={section} visited={visited}>
-            <PerformancePage active={section === "performance"} />
-          </KeepAlivePane>
-          {ephemeral ? (
-            <>
-              {section === "general" && (
-                <GeneralPage onDeveloperChange={setDeveloper} />
-              )}
-              {section === "ai" && (
-                <PlaceholderPage
-                  title="AI"
-                  blurb="Placeholder — assistant integrations arrive in a later milestone."
-                />
-              )}
-              {section === "pro" && (
-                <PlaceholderPage
-                  title="Pro"
-                  blurb="Placeholder — Pro features will land here."
-                />
-              )}
-              {section === "sharing" && <SharingPage />}
-              {section === "hosting" && <HostingPage />}
-              {section === "backups" && <BackupsPage active />}
-              {section === "shortcuts" && (
-                <PlaceholderPage
-                  title="Shortcuts"
-                  blurb="Placeholder — keyboard shortcuts and CLI helpers."
-                />
-              )}
-              {section === "about" && <AboutPage />}
-            </>
-          ) : null}
-        </div>
-      </main>
+        <main className="content">
+          <div
+            className={`content-body ${primary === "sites" ? "content-body-flush" : ""}`}
+          >
+            <KeepAlivePane id="sites" active={primary} visited={visited}>
+              <SitesPage
+                initialSiteId={siteDeepLink}
+                active={primary === "sites"}
+              />
+            </KeepAlivePane>
+            <KeepAlivePane id="services" active={primary} visited={visited}>
+              <ServicesPage />
+            </KeepAlivePane>
+            <KeepAlivePane id="mail" active={primary} visited={visited}>
+              <MailpitPage active={primary === "mail"} />
+            </KeepAlivePane>
+            <KeepAlivePane id="settings" active={primary} visited={visited}>
+              <SettingsPage
+                section={settingsSection}
+                onSelectSection={selectSettings}
+                showLogsTab={developer.showLogsTab}
+                logErrorCount={primary === "settings" && settingsSection === "logs" ? 0 : logErrors}
+                onDeveloperChange={setDeveloper}
+                onLogsOpened={() => setLogErrors(0)}
+              />
+            </KeepAlivePane>
+          </div>
+        </main>
+      </div>
     </div>
   );
 }
@@ -281,4 +305,8 @@ export default function App() {
       <AppShell />
     </AppDataProvider>
   );
+}
+
+export function siteIdFromHash(): string | null {
+  return parseHash().siteId;
 }
