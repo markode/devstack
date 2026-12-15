@@ -196,7 +196,7 @@ export function AddSiteModal({
   onClose: () => void;
   onCreatedSite?: (siteId: string) => Promise<void>;
   onCreatedFromTemplate: (result: CreateFromTemplateResult) => Promise<void>;
-  /** Inline LocalWP-style wizard vs classic modal chrome. */
+  /** Inline page wizard vs classic modal chrome. */
   variant?: "modal" | "page";
 }) {
   const job = useAsyncJob();

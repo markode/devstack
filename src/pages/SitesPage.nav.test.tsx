@@ -32,6 +32,8 @@ const site: SiteDetails = {
     webServer: "apache",
     framework: "woocommerce",
     status: "running",
+    wpAutoLogin: true,
+    wpAutoLoginUser: "admin",
   },
   framework: "woocommerce",
   frameworkIcon: "WC",
@@ -77,6 +79,16 @@ vi.mock("../client", () => ({
     notes: [],
   })),
   listSiteBackups: vi.fn(async () => []),
+  listWpAdminUsers: vi.fn(async () => [
+    {
+      id: 1,
+      userLogin: "admin",
+      displayName: "Admin",
+      userEmail: "admin@shop.test",
+    },
+  ]),
+  mintWpAutoLoginUrl: vi.fn(async () => "https://shop.test:8443/?devstack_auto_login=t"),
+  setSiteWpAutoLogin: vi.fn(async () => site.site),
   listSiteStarterKinds: vi.fn(async () => [
     { kind: "wordpress", label: "WordPress", docroot: "", commands: [], starter: true },
     { kind: "woocommerce", label: "WordPress + WooCommerce", docroot: "", commands: [], starter: true },

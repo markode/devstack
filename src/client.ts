@@ -507,6 +507,38 @@ export async function mintPhpmyadminSignonUrl(siteId: string): Promise<string> {
   return api.mintPhpmyadminSignonUrl(siteId);
 }
 
+export async function mintWpAutoLoginUrl(siteId: string): Promise<string> {
+  if (useMock()) {
+    return `https://blog.test:8443/?devstack_auto_login=mocktoken&redirect_to=${encodeURIComponent("https://blog.test:8443/wp-admin/")}`;
+  }
+  return api.mintWpAutoLoginUrl(siteId);
+}
+
+export async function listWpAdminUsers(siteId: string) {
+  if (useMock()) {
+    return [
+      {
+        id: 1,
+        userLogin: "admin",
+        displayName: "Admin",
+        userEmail: "admin@blog.test",
+      },
+    ];
+  }
+  return api.listWpAdminUsers(siteId);
+}
+
+export async function setSiteWpAutoLogin(
+  siteId: string,
+  enabled: boolean,
+  userLogin?: string | null,
+) {
+  if (useMock()) {
+    return mock.mockSetSiteWpAutoLogin(siteId, enabled, userLogin);
+  }
+  return api.setSiteWpAutoLogin(siteId, enabled, userLogin);
+}
+
 export { useMock };
 
 export async function getAppLogs(limit?: number) {

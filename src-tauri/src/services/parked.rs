@@ -118,6 +118,8 @@ pub fn sync_parked_sites(_paths: &Paths, state: &mut AppState) -> Result<usize> 
             tld,
             aliases: Vec::new(),
             wildcard: false,
+            wp_auto_login: false,
+            wp_auto_login_user: None,
         };
         let details = detect_site(&site);
         site.framework = Some(details.framework);
@@ -257,6 +259,8 @@ mod tests {
             tld: crate::config::default_tld(),
             aliases: Vec::new(),
             wildcard: false,
+            wp_auto_login: false,
+            wp_auto_login_user: None,
         });
 
         let added = sync_parked_sites(&paths, &mut state).unwrap();

@@ -1384,6 +1384,8 @@ Start Port    End Port
             tld: "test".into(),
             aliases: vec!["store.test".into(), "Shop.local".into()],
             wildcard: true,
+            wp_auto_login: false,
+            wp_auto_login_user: None,
         };
         let domains = site_domains(&[site.clone()]);
         let block = build_hosts_block(&domains);
@@ -1419,6 +1421,8 @@ Start Port    End Port
             tld: crate::config::default_tld(),
             aliases: Vec::new(),
             wildcard: false,
+            wp_auto_login: false,
+            wp_auto_login_user: None,
         }];
         let d = site_domains(&sites);
         assert!(d.contains(&"a.test".into()));

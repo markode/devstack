@@ -226,6 +226,17 @@ export interface SiteRecord {
   aliases?: string[];
   /** Also serve `*.{domain}`. */
   wildcard?: boolean;
+  /** One-click WP Admin auto-login (local-only). Default on for new WP sites. */
+  wpAutoLogin?: boolean;
+  /** Preferred administrator login when multiple admins exist. */
+  wpAutoLoginUser?: string | null;
+}
+
+export interface WpAdminUser {
+  id: number;
+  userLogin: string;
+  displayName: string;
+  userEmail: string;
 }
 
 export interface DeleteSiteOptions {

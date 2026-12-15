@@ -1177,6 +1177,8 @@ pub fn create_site(
         tld: state.developer.default_tld.clone(),
         aliases: Vec::new(),
         wildcard: false,
+            wp_auto_login: false,
+            wp_auto_login_user: None,
     };
     let details = detect_site(&site);
     site.framework = Some(details.framework);
@@ -1573,6 +1575,8 @@ mod tests {
             tld: "test".into(),
             aliases: Vec::new(),
             wildcard: false,
+            wp_auto_login: false,
+            wp_auto_login_user: None,
         });
         assert!(migrate_null_php_versions(&mut state));
         assert_eq!(state.sites[0].php_version.as_deref(), Some("8.4"));
@@ -1632,6 +1636,8 @@ mod tests {
             tld: "test".into(),
             aliases: Vec::new(),
             wildcard: false,
+            wp_auto_login: false,
+            wp_auto_login_user: None,
         });
 
         let result = delete_site_with_options(
@@ -1702,6 +1708,8 @@ mod tests {
                 tld: "test".into(),
                 aliases: Vec::new(),
                 wildcard: false,
+            wp_auto_login: false,
+            wp_auto_login_user: None,
             });
         }
 

@@ -1268,6 +1268,121 @@ pub async fn mint_phpmyadmin_signon_url(
 }
 
 #[tauri::command]
+pub async fn set_site_wp_auto_login(
+    ctx: State<'_, Arc<AppCtx>>,
+    site_id: String,
+    enabled: bool,
+    user_login: Option<String>,
+) -> Result<crate::config::SiteRecord> {
+    let mut state = ctx.state.lock().await;
+    let site = state
+        .sites
+        .iter_mut()
+        .find(|s| s.id == site_id)
+        .ok_or_else(|| crate::error::DevStackError::Message(format!("site not found: {site_id}")))?;
+    site.wp_auto_login = enabled;
+    if let Some(login) = user_login {
+        let trimmed = login.trim().to_string();
+        site.wp_auto_login_user = if trimmed.is_empty() {
+            None
+        } else {
+            Some(trimmed)
+        };
+    }
+    let out = site.clone();
+    let abs = crate::paths_util::expand_home(&out.path);
+    crate::services::wp_auto_login::sync_mu_plugin_for_site(&ctx.paths, &out, &abs)?;
+    save_state(&ctx.paths.state_file, &state)?;
+    Ok(out)
+}
+
+#[tauri::command]
+pub async fn list_wp_admin_users(
+    app: AppHandle,
+    ctx: State<'_, Arc<AppCtx>>,
+    site_id: String,
+) -> Result<Vec<crate::services::wp_auto_login::WpAdminUser>> {
+    let state = ctx.state.lock().await;
+    let site = state
+        .sites
+        .iter()
+        .find(|s| s.id == site_id)
+        .ok_or_else(|| crate::error::DevStackError::Message(format!("site not found: {site_id}")))?
+        .clone();
+    let php_version = site
+        .php_version
+        .clone()
+        .or_else(|| state.stack.php_version.clone())
+        .unwrap_or_else(|| "8.3".into());
+    let php_rt = crate::services::php_runtime::resolve_php(&ctx.paths, &state, &php_version)?;
+    let abs = crate::paths_util::expand_home(&site.path);
+    drop(state);
+    let progress = job_progress_emitter(app);
+    let wp_cli =
+        crate::services::wordpress::ensure_wp_cli(&ctx.paths, &progress, "wp-admins").await?;
+    crate::services::wp_auto_login::list_admin_users(
+        &php_rt.php_bin,
+        &wp_cli,
+        &abs,
+        Some(&php_rt.root),
+    )
+}
+
+#[tauri::command]
+pub async fn mint_wp_auto_login_url(
+    app: AppHandle,
+    ctx: State<'_, Arc<AppCtx>>,
+    site_id: String,
+) -> Result<String> {
+    let state = ctx.state.lock().await;
+    let site = state
+        .sites
+        .iter()
+        .find(|s| s.id == site_id)
+        .ok_or_else(|| crate::error::DevStackError::Message(format!("site not found: {site_id}")))?
+        .clone();
+    if !site.wp_auto_login {
+        return Err(crate::error::DevStackError::Message(
+            "WP auto-login is disabled for this site".into(),
+        ));
+    }
+    let public = crate::services::ports::canonical_site_url(&site, &state);
+    let php_version = site
+        .php_version
+        .clone()
+        .or_else(|| state.stack.php_version.clone())
+        .unwrap_or_else(|| "8.3".into());
+    let php_rt = crate::services::php_runtime::resolve_php(&ctx.paths, &state, &php_version)?;
+    let abs = crate::paths_util::expand_home(&site.path);
+    drop(state);
+    let progress = job_progress_emitter(app);
+    let wp_cli =
+        crate::services::wordpress::ensure_wp_cli(&ctx.paths, &progress, "wp-auto-login").await?;
+    let admins = crate::services::wp_auto_login::list_admin_users(
+        &php_rt.php_bin,
+        &wp_cli,
+        &abs,
+        Some(&php_rt.root),
+    )
+    .unwrap_or_default();
+    let login = if admins.is_empty() {
+        site.wp_auto_login_user
+            .clone()
+            .filter(|s| !s.trim().is_empty())
+            .unwrap_or_else(|| "admin".into())
+    } else {
+        crate::services::wp_auto_login::resolve_login_user(&site, &admins)?
+    };
+    crate::services::wp_auto_login::mint_auto_login_url(
+        &ctx.paths,
+        &site,
+        &abs,
+        &public,
+        &login,
+    )
+}
+
+#[tauri::command]
 pub async fn open_path_cmd(path: String) -> Result<()> {
     let p = PathBuf::from(&path);
     let abs = crate::paths_util::expand_home(&p);

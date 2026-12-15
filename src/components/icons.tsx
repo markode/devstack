@@ -1,4 +1,4 @@
-/** Inline SVG icons matching the approved LocalWP-style mockups. */
+/** Inline SVG icons matching the approved DevStack mockups. */
 import type { ReactNode, SVGProps } from "react";
 
 type IconProps = SVGProps<SVGSVGElement> & { size?: number };

@@ -695,6 +695,106 @@ async fn run_wordpress_smoke(
 
     tokio::time::sleep(Duration::from_millis(800)).await;
 
+    // One-click WP Admin auto-login (mu-plugin + single-use token).
+    {
+        use devstack_lib::paths_util::expand_home;
+        use devstack_lib::services::ports::canonical_site_url;
+        use devstack_lib::services::wp_auto_login::{
+            mint_auto_login_url, mu_plugin_path, remove_mu_plugin,
+        };
+        let state = ctx.state.lock().await;
+        let site = state
+            .sites
+            .iter()
+            .find(|s| s.id == "demo")
+            .ok_or("demo site missing for auto-login")?
+            .clone();
+        if !site.wp_auto_login {
+            return Err("new WordPress site should default wp_auto_login=true".into());
+        }
+        let abs = expand_home(&site.path);
+        let public = canonical_site_url(&site, &state);
+        let url = mint_auto_login_url(&ctx.paths, &site, &abs, &public, "admin")?;
+        if url.contains("password") {
+            return Err(format!("auto-login URL must not embed a password: {url}").into());
+        }
+        if !mu_plugin_path(&abs).is_file() {
+            return Err("auto-login mu-plugin missing after mint".into());
+        }
+        drop(state);
+        let token = url
+            .split("devstack_auto_login=")
+            .nth(1)
+            .and_then(|s| s.split('&').next())
+            .ok_or("missing auto-login token")?;
+        let path = format!("/?devstack_auto_login={token}&redirect_to={public}/wp-admin/");
+        let cookie_jar = std::env::temp_dir().join("devstack-smoke-wp-al-cookies.txt");
+        let _ = std::fs::remove_file(&cookie_jar);
+        let out = std::env::temp_dir().join("devstack-smoke-wp-al.html");
+        let status = smoke_command("curl")
+            .args([
+                "-k",
+                "--resolve",
+                &format!("demo.test:{https_port}:127.0.0.1"),
+                "-sS",
+                "-L",
+                "--max-redirs",
+                "8",
+                "-c",
+                &cookie_jar.to_string_lossy(),
+                "-b",
+                &cookie_jar.to_string_lossy(),
+                "-o",
+                &out.to_string_lossy(),
+                "-w",
+                "%{http_code} %{url_effective}",
+                &format!("https://demo.test:{https_port}{path}"),
+            ])
+            .output()?;
+        let meta = String::from_utf8_lossy(&status.stdout).trim().to_string();
+        let body = std::fs::read_to_string(&out).unwrap_or_default();
+        println!("WP auto-login → {meta}");
+        if !meta.starts_with("200") {
+            dump_apache_logs(ctx);
+            return Err(format!("WP auto-login HTTP not 200: {meta}").into());
+        }
+        if !meta.contains("/wp-admin") {
+            dump_apache_logs(ctx);
+            return Err(format!("WP auto-login did not land on wp-admin: {meta}").into());
+        }
+        let lower = body.to_lowercase();
+        if lower.contains("wp-login.php") && lower.contains("log in") {
+            dump_apache_logs(ctx);
+            return Err("WP auto-login still showing login form".into());
+        }
+        if !(lower.contains("dashboard")
+            || lower.contains("wp-admin")
+            || body.contains("wpadminbar"))
+        {
+            dump_apache_logs(ctx);
+            return Err(format!(
+                "WP auto-login body missing admin chrome ({} bytes)",
+                body.len()
+            )
+            .into());
+        }
+        println!("WP auto-login OK (logged into wp-admin)");
+        // Toggle off must remove the mu-plugin (no permanent backdoor).
+        remove_mu_plugin(&abs)?;
+        if mu_plugin_path(&abs).exists() {
+            return Err("mu-plugin still present after remove".into());
+        }
+        // Re-enable for the rest of the smoke (site still has wp_auto_login=true).
+        let state = ctx.state.lock().await;
+        let site = state
+            .sites
+            .iter()
+            .find(|s| s.id == "demo")
+            .cloned()
+            .ok_or("demo missing")?;
+        let _ = mint_auto_login_url(&ctx.paths, &site, &abs, &public, "admin");
+    }
+
     // HTTPS must return the WP home page (200).
     if let Err(e) = http_expect("demo.test", https_port, "Demo Blog") {
         dump_apache_logs(ctx);

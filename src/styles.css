@@ -2094,7 +2094,7 @@ body.modal-open .content-body {
   border-top: 1px solid var(--divider);
 }
 
-/* === DevStack v0.4 LocalWP shell === */
+/* === DevStack v0.4 shell === */
 .btn-primary,
 .btn.pri {
   background: var(--accent);

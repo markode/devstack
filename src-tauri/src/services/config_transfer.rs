@@ -430,6 +430,8 @@ mod tests {
             tld: "test".into(),
             aliases: vec![format!("{id}-alias.test")],
             wildcard: true,
+            wp_auto_login: false,
+            wp_auto_login_user: None,
         };
         s.ensure_domain();
         s

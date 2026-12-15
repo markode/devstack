@@ -407,11 +407,29 @@ fn copy_counting<R: Read, W: Write>(
 }
 
 /// Snapshot a directory tree via streaming `tar | gzip/zstd` (no size limit).
+/// Always excludes DevStack-managed local-only files (WP auto-login mu-plugin).
 pub fn archive_directory(
     src: &Path,
     dest: &Path,
     progress: &JobProgressFn,
     job_id: &str,
+) -> Result<u64> {
+    archive_directory_with_excludes(
+        src,
+        dest,
+        progress,
+        job_id,
+        &crate::services::wp_auto_login::exclude_patterns(),
+    )
+}
+
+/// Snapshot a directory tree with extra tar `--exclude` patterns.
+pub fn archive_directory_with_excludes(
+    src: &Path,
+    dest: &Path,
+    progress: &JobProgressFn,
+    job_id: &str,
+    excludes: &[String],
 ) -> Result<u64> {
     if !src.is_dir() {
         return Err(DevStackError::Message(format!(
@@ -433,8 +451,25 @@ pub fn archive_directory(
         None,
     );
 
+    let mut tar_args: Vec<String> = vec![
+        "-C".into(),
+        src.to_string_lossy().into_owned(),
+        "-cf".into(),
+        "-".into(),
+    ];
+    for ex in excludes {
+        // GNU/BSD tar: patterns are relative to -C; strip leading ./ if present.
+        let pat = ex.trim_start_matches("./");
+        tar_args.push(format!("--exclude={pat}"));
+        // Also exclude when stored under ./wp-content/...
+        if !pat.starts_with('*') && !pat.starts_with("./") {
+            tar_args.push(format!("--exclude=./{pat}"));
+        }
+    }
+    tar_args.push(".".into());
+
     let mut tar = crate::services::process::command("tar")
-        .args(["-C", &src.to_string_lossy(), "-cf", "-", "."])
+        .args(&tar_args)
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()

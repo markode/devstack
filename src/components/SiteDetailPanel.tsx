@@ -27,7 +27,12 @@ import {
   openInFileManager,
   siteOpenUrl,
 } from "../open";
-import type { InstalledPackage, SiteDetails, StackStatus } from "../types";
+import type {
+  InstalledPackage,
+  SiteDetails,
+  StackStatus,
+  WpAdminUser,
+} from "../types";
 
 export type DetailTab = "overview" | "database" | "tools" | "logs";
 
@@ -131,10 +136,15 @@ export function SiteDetailPanel({
   const [srTo, setSrTo] = useState("");
   const [backupsDir, setBackupsDir] = useState<string | null>(null);
   const [showDelete, setShowDelete] = useState(false);
+  const [wpAdmins, setWpAdmins] = useState<WpAdminUser[]>([]);
   const webServer = (site.webServer ?? "nginx").toLowerCase();
   const dbName = details.databaseName ?? site.databaseName ?? null;
   const state = siteState(details);
   const running = state === "running" || stackRunning;
+  const isWp =
+    details.framework === "wordpress" ||
+    details.framework === "woocommerce" ||
+    Boolean(details.hasWpConfig);
   const httpPort =
     webServer === "apache"
       ? stack?.apacheHttpPort ?? 8080
@@ -147,6 +157,25 @@ export function SiteDetailPanel({
       .catch((e) => onToast(e instanceof Error ? e.message : String(e)));
   }, [onToast]);
 
+  useEffect(() => {
+    if (!isWp) {
+      setWpAdmins([]);
+      return;
+    }
+    let cancelled = false;
+    void client
+      .listWpAdminUsers(site.id)
+      .then((users) => {
+        if (!cancelled) setWpAdmins(users);
+      })
+      .catch(() => {
+        if (!cancelled) setWpAdmins([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isWp, site.id]);
+
   const runOpen = (fn: () => Promise<void>) => {
     void fn().catch((e) =>
       onToast(e instanceof Error ? e.message : String(e)),
@@ -157,6 +186,17 @@ export function SiteDetailPanel({
     runOpen(async () => {
       const url = await client.mintPhpmyadminSignonUrl(site.id);
       await openInBrowser(url);
+    });
+
+  const openWpAdmin = () =>
+    runOpen(async () => {
+      if (site.wpAutoLogin !== false) {
+        const url = await client.mintWpAutoLoginUrl(site.id);
+        await openInBrowser(url);
+        return;
+      }
+      const base = siteUrl.replace(/\/$/, "");
+      await openInBrowser(`${base}/wp-admin`);
     });
 
   const phpOptions = phpInstalled.map((p) => runtimeValue(p));
@@ -176,11 +216,6 @@ export function SiteDetailPanel({
         : details.framework
           ? details.framework.charAt(0).toUpperCase() + details.framework.slice(1)
           : "Site";
-
-  const isWp =
-    details.framework === "wordpress" ||
-    details.framework === "woocommerce" ||
-    details.hasWpConfig;
 
   const tabs: { id: DetailTab; label: string }[] = [
     { id: "overview", label: "Overview" },
@@ -234,12 +269,8 @@ export function SiteDetailPanel({
             <button
               type="button"
               className="btn"
-              onClick={() =>
-                runOpen(async () => {
-                  const base = siteUrl.replace(/\/$/, "");
-                  await openInBrowser(`${base}/wp-admin`);
-                })
-              }
+              data-testid="site-wp-admin"
+              onClick={openWpAdmin}
             >
               WP Admin
             </button>
@@ -715,6 +746,74 @@ export function SiteDetailPanel({
                 </select>
               )}
             </div>
+            {isWp ? (
+              <>
+                <div
+                  className="settings-row"
+                  data-testid="site-wp-auto-login-row"
+                >
+                  <label>
+                    Auto-login as admin
+                    <span className="hint">
+                      WP Admin opens logged in (local-only, one-time token)
+                    </span>
+                  </label>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={site.wpAutoLogin !== false}
+                    className={`toggle ${site.wpAutoLogin !== false ? "on" : ""}`}
+                    disabled={busy}
+                    data-testid="site-wp-auto-login-toggle"
+                    onClick={() => {
+                      const next = !(site.wpAutoLogin !== false);
+                      void client
+                        .setSiteWpAutoLogin(
+                          site.id,
+                          next,
+                          site.wpAutoLoginUser ?? null,
+                        )
+                        .then(() => onRefresh())
+                        .catch((e) =>
+                          onToast(
+                            e instanceof Error ? e.message : String(e),
+                          ),
+                        );
+                    }}
+                  />
+                </div>
+                {site.wpAutoLogin !== false && wpAdmins.length > 1 ? (
+                  <div className="settings-row">
+                    <label>
+                      Admin user
+                      <span className="hint">Who WP Admin signs in as</span>
+                    </label>
+                    <select
+                      className="native"
+                      data-testid="site-wp-auto-login-user"
+                      value={site.wpAutoLoginUser ?? wpAdmins[0]?.userLogin ?? ""}
+                      disabled={busy}
+                      onChange={(e) => {
+                        void client
+                          .setSiteWpAutoLogin(site.id, true, e.target.value)
+                          .then(() => onRefresh())
+                          .catch((err) =>
+                            onToast(
+                              err instanceof Error ? err.message : String(err),
+                            ),
+                          );
+                      }}
+                    >
+                      {wpAdmins.map((u) => (
+                        <option key={u.id} value={u.userLogin}>
+                          {u.displayName || u.userLogin} ({u.userLogin})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                ) : null}
+              </>
+            ) : null}
             <div className="settings-row" data-testid="site-xdebug-row">
               <label>
                 Xdebug
