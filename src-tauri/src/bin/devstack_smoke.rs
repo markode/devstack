@@ -763,13 +763,18 @@ async fn run_wordpress_smoke(
             return Err(format!("WP auto-login did not land on wp-admin: {meta}").into());
         }
         let lower = body.to_lowercase();
-        if lower.contains("wp-login.php") && lower.contains("log in") {
+        // Prefer form markers — admin chrome also links to wp-login.php?action=logout
+        // and the phrase "logged in" contains the substring "log in".
+        let login_form = lower.contains("id=\"loginform\"")
+            || lower.contains("id='loginform'")
+            || lower.contains("name=\"loginform\"");
+        if login_form {
             dump_apache_logs(ctx);
             return Err("WP auto-login still showing login form".into());
         }
-        if !(lower.contains("dashboard")
-            || lower.contains("wp-admin")
-            || body.contains("wpadminbar"))
+        if !(body.contains("wpadminbar")
+            || lower.contains("id=\"wpbody\"")
+            || (lower.contains("dashboard") && lower.contains("wp-admin")))
         {
             dump_apache_logs(ctx);
             return Err(format!(

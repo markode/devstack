@@ -3,13 +3,13 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { SiteDetails, StackStatus } from "../types";
 import { SiteDetailPanel } from "./SiteDetailPanel";
 
-const openInBrowser = vi.fn(async () => undefined);
+const openInBrowser = vi.fn(async (_url: string) => undefined);
 
 vi.mock("../open", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../open")>();
   return {
     ...actual,
-    openInBrowser: (...args: unknown[]) => openInBrowser(...args),
+    openInBrowser: (url: string) => openInBrowser(url),
   };
 });
 
