@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>DevStack WP auto-login e2e</title>
+    <link rel="stylesheet" href="/src/styles.css" />
+    <style>
+      .wp-admin-mock {
+        font-family: system-ui, sans-serif;
+        padding: 2rem;
+        display: none;
+      }
+      .wp-admin-mock.on {
+        display: block;
+      }
+      .wp-admin-mock h1 {
+        margin: 0 0 0.5rem;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="app-shell" data-testid="app-shell">
+      <div class="app-body">
+        <aside class="nav-rail" data-testid="sidebar">
+          <nav class="nav-rail-nav">
+            <button type="button" class="nav-rail-item on" data-nav="sites">Sites</button>
+          </nav>
+        </aside>
+        <main class="content" id="app-main">
+          <div class="content-body content-body-flush" id="sites-view">
+            <div class="sites-workspace">
+              <aside class="sites-side">
+                <h2>Sites</h2>
+                <div class="sites-list" id="sites-list"></div>
+                <div class="sites-side-foot">
+                  <button type="button" class="btn pri" id="create-wp" data-testid="create-wp">
+                    New WordPress
+                  </button>
+                </div>
+              </aside>
+              <div class="sites-main" id="site-detail" hidden>
+                <div class="sd-head">
+                  <div>
+                    <div class="sd-title" id="site-title">—</div>
+                    <div class="sd-sub"><b>Running</b><span class="sd-sep">·</span>WordPress</div>
+                  </div>
+                  <div class="sd-actions">
+                    <button type="button" class="btn" id="wp-admin" data-testid="site-wp-admin">
+                      WP Admin
+                    </button>
+                  </div>
+                </div>
+                <div class="sd-tabs">
+                  <button type="button" class="sd-tab on">Overview</button>
+                  <button type="button" class="sd-tab">Tools</button>
+                </div>
+                <div class="settings-row" data-testid="site-wp-auto-login-row">
+                  <label>Auto-login as admin</label>
+                  <button
+                    type="button"
+                    role="switch"
+                    class="toggle on"
+                    aria-checked="true"
+                    data-testid="site-wp-auto-login-toggle"
+                    id="auto-login-toggle"
+                  ></button>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="wp-admin-mock" id="wp-admin-view" data-testid="wp-admin-dashboard">
+            <h1>Dashboard</h1>
+            <p data-testid="wp-admin-user">Logged in as admin</p>
+            <p>wp-admin · DevStack auto-login</p>
+          </div>
+        </main>
+      </div>
+    </div>
+    <script>
+      let site = null;
+      let autoLogin = true;
+      const list = document.getElementById("sites-list");
+      const detail = document.getElementById("site-detail");
+      const title = document.getElementById("site-title");
+      const adminView = document.getElementById("wp-admin-view");
+      const sitesView = document.getElementById("sites-view");
+
+      document.getElementById("create-wp").addEventListener("click", () => {
+        site = { id: "demo", domain: "demo.test", wpAutoLogin: true };
+        list.innerHTML =
+          '<button type="button" class="site-row sel" data-testid="site-row"><span class="site-row-name">demo.test</span></button>';
+        title.textContent = "demo.test";
+        detail.hidden = false;
+        autoLogin = true;
+        const toggle = document.getElementById("auto-login-toggle");
+        toggle.classList.add("on");
+        toggle.setAttribute("aria-checked", "true");
+      });
+
+      document.getElementById("auto-login-toggle").addEventListener("click", (e) => {
+        autoLogin = !autoLogin;
+        e.currentTarget.classList.toggle("on", autoLogin);
+        e.currentTarget.setAttribute("aria-checked", autoLogin ? "true" : "false");
+      });
+
+      document.getElementById("wp-admin").addEventListener("click", () => {
+        if (!site) return;
+        if (autoLogin) {
+          sitesView.style.display = "none";
+          adminView.classList.add("on");
+          history.pushState({}, "", "/wp-admin/");
+        } else {
+          alert("login form");
+        }
+      });
+    </script>
+  </body>
+</html>

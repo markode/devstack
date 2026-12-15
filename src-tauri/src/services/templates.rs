@@ -378,9 +378,14 @@ pub async fn duplicate_from_source(
         tld: crate::config::default_tld(),
         aliases: Vec::new(),
         wildcard: false,
+        wp_auto_login: dest.join("wp-config.php").is_file(),
+        wp_auto_login_user: None,
     };
     let details = detect_site(&site);
     site.framework = Some(details.framework);
+    // Archives never include the managed mu-plugin — reinstall when enabled.
+    let _ = crate::services::wp_auto_login::remove_mu_plugin(&dest);
+    let _ = crate::services::wp_auto_login::sync_mu_plugin_for_site(paths, &site, &dest);
     state.sites.push(site.clone());
     let _ = reload_sites(paths, state);
 

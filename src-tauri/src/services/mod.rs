@@ -31,6 +31,7 @@ pub mod templates;
 pub mod tls;
 pub mod tools;
 pub mod wordpress;
+pub mod wp_auto_login;
 pub mod wp_url;
 pub mod vhost_ext;
 pub mod site_logs;

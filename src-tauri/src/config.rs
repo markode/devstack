@@ -369,6 +369,13 @@ pub struct SiteRecord {
     /// Also serve `*.{domain}` (cert SAN + vhost wildcard; DNS daemon resolves it).
     #[serde(default)]
     pub wildcard: bool,
+    /// One-click WP Admin auto-login (local-only mu-plugin + short-lived token).
+    /// Default on for newly created WordPress / WooCommerce sites.
+    #[serde(default)]
+    pub wp_auto_login: bool,
+    /// Preferred administrator `user_login` when more than one admin exists.
+    #[serde(default)]
+    pub wp_auto_login_user: Option<String>,
 }
 
 pub fn default_tld() -> String {
@@ -666,6 +673,8 @@ header('Content-Type: text/html; charset=utf-8');
         tld: default_tld(),
         aliases: Vec::new(),
         wildcard: false,
+            wp_auto_login: false,
+            wp_auto_login_user: None,
     };
     site.ensure_domain();
     state.sites.push(site);

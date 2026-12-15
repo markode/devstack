@@ -4,27 +4,34 @@ import { Sidebar } from "./Sidebar";
 
 afterEach(cleanup);
 
-describe("Sidebar", () => {
-  it("lists the v0.2.9 sections and routes clicks", () => {
+describe("Sidebar / NavRail", () => {
+  it("lists only the four primary rail items", () => {
     const onSelect = vi.fn();
     render(<Sidebar active="sites" onSelect={onSelect} />);
-    for (const label of ["Sharing", "Mail", "Dumps", "Backups"]) {
-      expect(screen.getByRole("button", { name: new RegExp(`${label}$`) })).toBeTruthy();
+    for (const label of ["Sites", "Services", "Mailpit", "Settings"]) {
+      expect(screen.getByRole("button", { name: label })).toBeTruthy();
     }
-    fireEvent.click(screen.getByRole("button", { name: /Mail$/ }));
-    fireEvent.click(screen.getByRole("button", { name: /Dumps$/ }));
-    fireEvent.click(screen.getByRole("button", { name: /Backups$/ }));
+    expect(screen.queryByRole("button", { name: /Dumps$/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Backups$/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Sharing$/ })).toBeNull();
+  });
+
+  it("routes clicks to the primary ids", () => {
+    const onSelect = vi.fn();
+    render(<Sidebar active="sites" onSelect={onSelect} />);
+    fireEvent.click(screen.getByRole("button", { name: "Mailpit" }));
+    fireEvent.click(screen.getByRole("button", { name: "Services" }));
+    fireEvent.click(screen.getByRole("button", { name: "Settings" }));
     expect(onSelect.mock.calls.map((c) => c[0])).toEqual([
       "mail",
-      "dumps",
-      "backups",
+      "services",
+      "settings",
     ]);
   });
 
-  it("no longer marks Sharing as a placeholder", () => {
-    render(<Sidebar active="sharing" onSelect={() => {}} />);
-    const sharing = screen.getByRole("button", { name: /Sharing$/ });
-    expect(sharing.className).not.toContain("muted");
-    expect(sharing.className).toContain("active");
+  it("marks the active rail item", () => {
+    render(<Sidebar active="settings" onSelect={() => {}} />);
+    const settings = screen.getByRole("button", { name: "Settings" });
+    expect(settings.className).toContain("on");
   });
 });

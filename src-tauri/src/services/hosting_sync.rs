@@ -135,7 +135,7 @@ pub fn list_profiles(paths: &Paths, secrets: &dyn SecretStore) -> Vec<HostingPro
 }
 
 pub fn default_excludes() -> Vec<String> {
-    [
+    let mut out: Vec<String> = [
         ".git/",
         ".svn/",
         "node_modules/",
@@ -151,7 +151,9 @@ pub fn default_excludes() -> Vec<String> {
     ]
     .iter()
     .map(|s| s.to_string())
-    .collect()
+    .collect();
+    out.extend(crate::services::wp_auto_login::exclude_patterns());
+    out
 }
 
 /// Absolute remote path for SFTP: Unix `/…` / `~…`, or Windows `C:/…` / `C:\…`.

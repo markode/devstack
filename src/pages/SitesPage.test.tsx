@@ -50,6 +50,7 @@ vi.mock("../client", () => ({
   ),
   stopDevStack: vi.fn(async () => baseStack),
   getDefaultSitesRoot: vi.fn(async () => "/Users/dev/devstack_sites"),
+  getBackupsDir: vi.fn(async () => "/Users/dev/devstack/backups"),
 }));
 
 import { SitesPage } from "./SitesPage";

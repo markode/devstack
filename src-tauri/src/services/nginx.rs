@@ -670,6 +670,8 @@ mod tests {
             tld: "test".into(),
             aliases: Vec::new(),
             wildcard: false,
+            wp_auto_login: false,
+            wp_auto_login_user: None,
         });
         let _ = render_stack(&paths, &state, &[]).unwrap();
         let vhost = fs::read_to_string(paths.nginx_sites_dir().join("shop.conf")).unwrap();
@@ -711,6 +713,8 @@ mod tests {
             tld: "test".into(),
             aliases: Vec::new(),
             wildcard: false,
+            wp_auto_login: false,
+            wp_auto_login_user: None,
         });
         let _ = render_stack(&paths, &state, &[]).unwrap();
         assert!(!paths.nginx_sites_dir().join("blog.conf").exists());

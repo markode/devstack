@@ -4,6 +4,7 @@ import { SiteDomainPanel } from "./SiteDomainPanel";
 import { SitePhpIniPanel } from "./SitePhpIniPanel";
 import { SiteLogsPanel } from "./SiteLogsPanel";
 import { Sidebar } from "./Sidebar";
+import { SettingsPage } from "../pages/SettingsPage";
 import { SitesEmptyState } from "./SitesEmptyState";
 import type { SiteRecord } from "../types";
 
@@ -21,12 +22,22 @@ const site: SiteRecord = {
 };
 
 describe("v0.3.0 UI", () => {
-  it("sidebar lists Performance and Hosting", () => {
+  it("rail has Settings; Performance and Hosting live under Settings", () => {
     const onSelect = vi.fn();
     render(<Sidebar active="sites" onSelect={onSelect} />);
-    fireEvent.click(screen.getByRole("button", { name: /Performance$/ }));
-    fireEvent.click(screen.getByRole("button", { name: /Hosting$/ }));
-    expect(onSelect.mock.calls.map((c) => c[0])).toEqual(["performance", "hosting"]);
+    fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+    expect(onSelect.mock.calls.map((c) => c[0])).toEqual(["settings"]);
+
+    const onSettings = vi.fn();
+    render(
+      <SettingsPage section="general" onSelectSection={onSettings} />,
+    );
+    fireEvent.click(screen.getByTestId("settings-nav-performance"));
+    fireEvent.click(screen.getByTestId("settings-nav-hosting"));
+    expect(onSettings.mock.calls.map((c) => c[0])).toEqual([
+      "performance",
+      "hosting",
+    ]);
   });
 
   it("empty state offers templates only when wired", () => {

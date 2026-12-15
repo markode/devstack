@@ -479,6 +479,30 @@ export async function mintPhpmyadminSignonUrl(
   return invoke<string>("mint_phpmyadmin_signon_url", { siteId });
 }
 
+export async function mintWpAutoLoginUrl(siteId: string): Promise<string> {
+  return invoke<string>("mint_wp_auto_login_url", { siteId });
+}
+
+export async function listWpAdminUsers(
+  siteId: string,
+): Promise<import("./types").WpAdminUser[]> {
+  return invoke<import("./types").WpAdminUser[]>("list_wp_admin_users", {
+    siteId,
+  });
+}
+
+export async function setSiteWpAutoLogin(
+  siteId: string,
+  enabled: boolean,
+  userLogin?: string | null,
+): Promise<import("./types").SiteRecord> {
+  return invoke<import("./types").SiteRecord>("set_site_wp_auto_login", {
+    siteId,
+    enabled,
+    userLogin: userLogin ?? null,
+  });
+}
+
 export async function getAppLogs(limit?: number): Promise<LogEntry[]> {
   return invoke<LogEntry[]>("get_app_logs", { limit: limit ?? null });
 }

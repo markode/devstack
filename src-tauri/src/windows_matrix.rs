@@ -852,6 +852,8 @@ pub fn run(ctx: &AppCtx, report_path: &Path) -> Result<MatrixReport, String> {
             tld: "test".into(),
             aliases: Vec::new(),
             wildcard: false,
+            wp_auto_login: false,
+            wp_auto_login_user: None,
         });
         save_state(&paths.state_file, &old).map_err(|e| e.to_string())?;
         let loaded = load_state(&paths.state_file).map_err(|e| e.to_string())?;
@@ -1089,6 +1091,8 @@ pub fn run(ctx: &AppCtx, report_path: &Path) -> Result<MatrixReport, String> {
                 tld: "test".into(),
                 aliases: Vec::new(),
                 wildcard: false,
+            wp_auto_login: false,
+            wp_auto_login_user: None,
             };
             let url = ports::canonical_site_url(&site, &state);
             if !url.starts_with("http://") {

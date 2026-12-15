@@ -39,7 +39,7 @@ test.describe("Native desktop shell", () => {
     await page.screenshot({ path: shot("shell-windows"), fullPage: true });
   });
 
-  test("macOS: traffic-light spacer in sidebar, no caption buttons", async ({
+  test("macOS: titlebar spacer, rail present, no caption buttons", async ({
     page,
   }) => {
     await page.setViewportSize({ width: 1100, height: 720 });
@@ -51,6 +51,7 @@ test.describe("Native desktop shell", () => {
     );
     await expect(page.getByTestId("sidebar-drag")).toBeVisible();
     await expect(page.locator(".traffic-light-spacer")).toBeVisible();
+    await expect(page.getByTestId("sidebar")).toHaveClass(/nav-rail/);
     await expect(page.getByTestId("window-controls")).toHaveCount(0);
 
     await page.screenshot({ path: shot("shell-macos"), fullPage: true });

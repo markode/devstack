@@ -945,6 +945,8 @@ mod tests {
             tld: "test".into(),
             aliases: Vec::new(),
             wildcard: false,
+            wp_auto_login: false,
+            wp_auto_login_user: None,
         });
         let rt = PhpRuntime {
             version: "8.3".into(),
@@ -1022,6 +1024,8 @@ mod tests {
             tld: "test".into(),
             aliases: Vec::new(),
             wildcard: false,
+            wp_auto_login: false,
+            wp_auto_login_user: None,
         });
         let rt = PhpRuntime {
             version: "8.3".into(),

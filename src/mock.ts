@@ -572,6 +572,8 @@ let sites: SiteRecord[] = [
     databaseUser: "wp",
     status: "running",
     isTemplate: true,
+    wpAutoLogin: true,
+    wpAutoLoginUser: "admin",
   },
   {
     id: "api-kit",
@@ -775,6 +777,8 @@ export async function mockCreateWordpress(
     databaseUser: `u_${id.replace(/-/g, "_")}`,
     status: "running",
     isTemplate: false,
+    wpAutoLogin: true,
+    wpAutoLoginUser: request.adminUser || "admin",
   };
   sites = [...sites.filter((s) => s.id !== id), site];
   return {
@@ -1030,6 +1034,22 @@ export async function mockSetSiteXdebug(
 ): Promise<XdebugLaunchHints> {
   await mockUpdateSite(siteId, { xdebug: enabled });
   return mockXdebugHints(siteId);
+}
+
+export async function mockSetSiteWpAutoLogin(
+  siteId: string,
+  enabled: boolean,
+  userLogin?: string | null,
+): Promise<SiteRecord> {
+  return mockUpdateSite(siteId, {
+    wpAutoLogin: enabled,
+    wpAutoLoginUser:
+      userLogin === undefined
+        ? undefined
+        : userLogin && userLogin.trim()
+          ? userLogin.trim()
+          : null,
+  });
 }
 
 export function mockToolsStatus(): ToolsStatus {

@@ -514,6 +514,8 @@ mod tests {
             tld: "test".into(),
             aliases: vec![],
             wildcard: false,
+            wp_auto_login: false,
+            wp_auto_login_user: None,
         };
         site.ensure_domain();
         state.sites.push(site);

@@ -131,6 +131,8 @@ mod tests {
             tld: "test".into(),
             aliases: vec!["store.test".into()],
             wildcard: true,
+            wp_auto_login: false,
+            wp_auto_login_user: None,
         };
         s.ensure_domain();
         s
@@ -179,6 +181,8 @@ mod tests {
             tld: "test".into(),
             aliases: Vec::new(),
             wildcard: false,
+            wp_auto_login: false,
+            wp_auto_login_user: None,
         });
         state.sites.push(SiteRecord {
             id: "blog".into(),
@@ -201,6 +205,8 @@ mod tests {
             tld: "test".into(),
             aliases: Vec::new(),
             wildcard: false,
+            wp_auto_login: false,
+            wp_auto_login_user: None,
         });
 
         purge_stale_vhost_confs(&paths, &state);

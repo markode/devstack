@@ -342,6 +342,8 @@ pub async fn create_wordpress_site(
         tld: crate::config::default_tld(),
         aliases: Vec::new(),
         wildcard: false,
+        wp_auto_login: true,
+        wp_auto_login_user: None,
     };
     let public_url = crate::services::ports::canonical_site_url(&provisional, state);
     let db_host = crate::services::ports::mysql_db_host(
@@ -441,9 +443,15 @@ pub async fn create_wordpress_site(
         tld: crate::config::default_tld(),
         aliases: Vec::new(),
         wildcard: false,
+        wp_auto_login: true,
+        wp_auto_login_user: Some(admin_user.clone()),
     };
     let details = detect_site(&site);
     site.framework = Some(details.framework);
+
+    // Install managed auto-login mu-plugin (excluded from sync/archives).
+    let abs_for_plugin = expand_home(&site.path);
+    let _ = crate::services::wp_auto_login::sync_mu_plugin_for_site(paths, &site, &abs_for_plugin);
 
     state.sites.retain(|s| s.id != site.id);
     state.sites.push(site.clone());

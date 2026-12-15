@@ -315,6 +315,8 @@ mod tests {
             tld: crate::config::default_tld(),
             aliases: Vec::new(),
             wildcard: false,
+            wp_auto_login: false,
+            wp_auto_login_user: None,
         };
         let args = tunnel_args(&site, &state);
         assert!(args.contains(&"http://127.0.0.1:8080".to_string()));

@@ -391,6 +391,8 @@ mod tests {
             tld: crate::config::default_tld(),
             aliases: Vec::new(),
             wildcard: false,
+            wp_auto_login: false,
+            wp_auto_login_user: None,
         };
         assert_eq!(
             canonical_site_url(&site, &state),
