@@ -74,12 +74,22 @@ Approved mockups: `docs/screenshots-v0.4.0/mockups/`.
 | `vitest run` | **109 passed** |
 | Playwright nav + auto-login | **3 passed** |
 
-## CI results (main @ `95e2240`)
+## CI results
+
+### Feature squash (`95e2240` on `main`)
+
+| Check | Result | Notes |
+|-------|--------|-------|
+| macOS / Windows | failed then fixed in #36 | Frontend `tsc` mock typing + auto-login smoke assert false-positive (`"logged in"`) |
+
+### Release PR #36 @ `6e7289c` (arm64 `macos-latest` + Windows)
 
 | Check | Result | Run |
 |-------|--------|-----|
-| macOS smoke | _pending_ | [49586554687](https://github.com/markode/devstack/actions/runs/49586554687) |
-| Windows HTTPS smoke | _pending_ | [49586554644](https://github.com/markode/devstack/actions/runs/49586554644) |
+| macOS smoke (arm64) | **PASS** (38m57s) | [49607323766](https://github.com/markode/devstack/actions/runs/49607323766) |
+| Windows HTTPS smoke | **PASS** (44m54s) | [49607323440](https://github.com/markode/devstack/actions/runs/49607323440) |
+
+WordPress smoke on both platforms logged `WP auto-login OK (logged into wp-admin)`.
 
 PR #35 was squash-merged with subject
 `feat(ui): v0.4 Sites, Services, Mailpit, Settings + WP auto-login`
