@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import * as client from "../client";
 import {
   AsyncModal,
@@ -7,27 +7,22 @@ import {
 } from "../components/AsyncModal";
 import { AddSiteModal } from "../components/AddSiteModal";
 import { DeleteAllSitesModal } from "../components/DeleteAllSitesModal";
-import { DeleteSiteModal } from "../components/DeleteSiteModal";
 import { Modal } from "../components/Modal";
 import { defaultSitePathForSlug } from "../sitesPath";
 import { PortConflictDialog } from "../components/PortConflictDialog";
 import { MobilePreviewModal } from "../components/MobilePreviewModal";
-import { SiteBackupsPanel } from "../components/SiteBackupsPanel";
-import { SiteDomainPanel } from "../components/SiteDomainPanel";
-import { SiteLogsPanel } from "../components/SiteLogsPanel";
-import { SitePhpIniPanel } from "../components/SitePhpIniPanel";
 import {
   TemplatePickerModal,
   TemplateResultModal,
 } from "../components/TemplatePickerModal";
-import { SiteTile } from "../components/SiteTile";
+import { SiteDetailPanel, type DetailTab } from "../components/SiteDetailPanel";
+import { siteState } from "../components/SiteTile";
 import { SitesEmptyState } from "../components/SitesEmptyState";
 import { SitesStatusBanner } from "../components/SitesStatusBanner";
-import { XdebugHints } from "../components/XdebugHints";
+import { SiteDetailSkeleton, SitesListSkeleton } from "../components/Skeleton";
+import { IconPlus, IconSearch } from "../components/icons";
 import {
-  browseDatabaseDump,
   openInBrowser,
-  openInEditor,
   openInFileManager,
   siteOpenUrl,
 } from "../open";
@@ -40,9 +35,7 @@ import type {
   InstalledPackage,
   JobProgress,
   PortCheckResult,
-  SiteDetails,
   SiteRecord,
-  StackStatus,
 } from "../types";
 
 export function SitesPage({
@@ -82,6 +75,8 @@ export function SitesPage({
   const [showDuplicate, setShowDuplicate] = useState(false);
   const [showTemplates, setShowTemplates] = useState(false);
   const [showDeleteAll, setShowDeleteAll] = useState(false);
+  const [siteSearch, setSiteSearch] = useState("");
+  const [detailTab, setDetailTab] = useState<DetailTab>("overview");
   const [managedSitesRoot, setManagedSitesRoot] = useState<string | null>(null);
   const [templateResult, setTemplateResult] =
     useState<CreateFromTemplateResult | null>(null);
@@ -199,14 +194,38 @@ export function SitesPage({
     if (initialSiteId) setSelectedId(initialSiteId);
   }, [initialSiteId]);
 
+  const filteredDetails = useMemo(() => {
+    const q = siteSearch.trim().toLowerCase();
+    if (!q) return details;
+    return details.filter(
+      (d) =>
+        d.site.name.toLowerCase().includes(q) ||
+        d.site.domain.toLowerCase().includes(q) ||
+        (d.framework ?? "").toLowerCase().includes(q),
+    );
+  }, [details, siteSearch]);
+
+  // Auto-select first site when list loads and nothing valid is selected.
+  useEffect(() => {
+    if (!sitesLoaded || details.length === 0) return;
+    if (selectedId && details.some((d) => d.site.id === selectedId)) return;
+    if (initialSiteId && details.some((d) => d.site.id === initialSiteId)) {
+      setSelectedId(initialSiteId);
+      return;
+    }
+    setSelectedId(details[0]!.site.id);
+  }, [sitesLoaded, details, selectedId, initialSiteId]);
+
   const selected = details.find((d) => d.site.id === selectedId) ?? null;
 
   const openSite = (id: string) => {
     setSelectedId(id);
+    setDetailTab("overview");
     window.location.hash = `#/sites/${id}`;
   };
 
-  const backToGrid = () => {
+  /** Clear selection hash only — list stays visible (master-detail). */
+  const clearSelection = () => {
     setSelectedId(null);
     window.location.hash = `#/sites`;
   };
@@ -317,14 +336,6 @@ export function SitesPage({
     }
   };
 
-  const tileDatabase = async (siteId: string) => {
-    try {
-      await openInBrowser(await client.mintPhpmyadminSignonUrl(siteId));
-    } catch (e) {
-      setError(humanizeError(e instanceof Error ? e.message : String(e)));
-    }
-  };
-
   const toggleXdebug = async (siteId: string, enabled: boolean) => {
     setError(null);
     setDetails(
@@ -400,270 +411,8 @@ export function SitesPage({
     }
   };
 
-  if (selected) {
-    return (
-      <>
-        <SiteDetail
-          details={selected}
-          stack={stack}
-          phpInstalled={phpInstalled}
-          nodeInstalled={nodeInstalled}
-          busy={busy || patching}
-          patching={patching}
-          lastBackup={lastBackup}
-          hostsOk={hosts?.ok !== false}
-          onBack={backToGrid}
-          onPatch={(u) => void patch(selected.site.id, u)}
-          onMarkTemplate={() =>
-            void runJob(async () => {
-              await client.markTemplate(selected.site.id);
-            })
-          }
-          onDuplicate={() => setShowDuplicate(true)}
-          onBackup={() =>
-            void runJob(async () => {
-              const r = await client.backupSiteDatabase(selected.site.id);
-              setLastBackup(`${r.path} (${formatBytes(r.bytes)})`);
-            })
-          }
-          onRestore={(path) =>
-            void runJob(async () => {
-              await client.restoreSiteDatabase(selected.site.id, path);
-            })
-          }
-          onOpenInBrowser={() => void openSiteWithHostsCheck(selected.site)}
-          onFixHosts={() => void repairHosts()}
-          onToast={setError}
-          onXdebug={(on) => void toggleXdebug(selected.site.id, on)}
-          onTerminal={() =>
-            void tileTerminal(selected.site.id, selected.absolutePath)
-          }
-          onRefresh={() => void refresh()}
-          onMobilePreview={() =>
-            setMobileSite({ id: selected.site.id, name: selected.site.name })
-          }
-          onDeleted={(warnings) => {
-            if (warnings.length) {
-              setError(warnings.join(" · "));
-            }
-            backToGrid();
-            void refresh();
-          }}
-        />
-        {mobileSite ? (
-          <MobilePreviewModal
-            siteId={mobileSite.id}
-            siteName={mobileSite.name}
-            onClose={() => setMobileSite(null)}
-          />
-        ) : null}
-        {showDuplicate ? (
-          <DuplicateModal
-            sources={[
-              ...templates.map((t) => ({
-                id: t.id,
-                label: `Template · ${t.name} (${t.sourceDomain})`,
-              })),
-              ...details.map((d) => ({
-                id: d.site.id,
-                label: `Site · ${d.site.name} (${d.site.domain})`,
-              })),
-            ]}
-            defaultSource={selected.site.id}
-            phpInstalled={phpInstalled}
-            onClose={() => setShowDuplicate(false)}
-            onSubmit={async (req) => {
-              const r = await client.cloneSite(req);
-              setShowDuplicate(false);
-              await refresh();
-              openSite(r.site.id);
-            }}
-          />
-        ) : null}
-        {progress && !showDuplicate ? (
-          <ProgressToast progress={progress} />
-        ) : null}
-        {hosts && !hosts.ok ? (
-          <div
-            className="error-banner"
-            style={{ display: "flex", gap: 12, alignItems: "center" }}
-          >
-            <span style={{ flex: 1 }}>
-              {hosts.message ??
-                "Hosts file is missing DevStack entries for .test domains."}
-            </span>
-            <button
-              type="button"
-              className="btn btn-install"
-              disabled={busy}
-              onClick={() => void repairHosts()}
-            >
-              Fix hosts
-            </button>
-          </div>
-        ) : null}
-        {error ? <div className="error-banner">{error}</div> : null}
-        {credentials ? (
-          <CredentialsModal
-            result={credentials}
-            onOpenBrowser={(url) => void openWithHostsCheck(url)}
-            onClose={() => {
-              const id = credentials.site.id;
-              setCredentials(null);
-              openSite(id);
-            }}
-          />
-        ) : null}
-      </>
-    );
-  }
-
-  return (
-    <div>
-      {stack || starting ? (
-        <SitesStatusBanner
-          running={stackRunning}
-          starting={starting}
-          phases={startPhases}
-          stack={stack}
-          busy={busy || starting || stackOpInflight.current}
-          onStart={() => void toggleStack()}
-          onStop={() => void toggleStack()}
-        />
-      ) : null}
-      <div className="sites-toolbar">
-        <p className="sites-toolbar-blurb muted">
-          Local projects on .test domains — click a tile for details.
-        </p>
-        <div className="sites-toolbar-actions">
-          {sitesRefreshing ? (
-            <span className="muted" style={{ fontSize: 11 }} data-testid="sites-updating">
-              Updating…
-            </span>
-          ) : null}
-          <button
-            type="button"
-            className="btn btn-install"
-            disabled={busy}
-            title="Create an empty site or link an existing folder"
-            onClick={() => setShowAddSite(true)}
-          >
-            Add site
-          </button>
-          <button
-            type="button"
-            className="btn btn-install"
-            disabled={busy}
-            title="Clone (duplicate) a site or template into a new site"
-            onClick={() => setShowDuplicate(true)}
-          >
-            Clone
-          </button>
-          <button
-            type="button"
-            className="btn btn-install"
-            disabled={busy}
-            title="Laravel, Symfony, Statamic, Drupal, Joomla, WooCommerce"
-            data-testid="new-from-template"
-            onClick={() => setShowTemplates(true)}
-          >
-            From template
-          </button>
-          <button
-            type="button"
-            className="btn btn-primary"
-            disabled={busy}
-            onClick={() => setShowNewWp(true)}
-          >
-            New WordPress
-          </button>
-          {details.length > 0 ? (
-            <button
-              type="button"
-              className="btn btn-install"
-              disabled={busy}
-              data-testid="delete-all-sites"
-              title="Remove every site from DevStack (disk delete is opt-in and gated)"
-              onClick={() => setShowDeleteAll(true)}
-            >
-              Delete all sites
-            </button>
-          ) : null}
-        </div>
-      </div>
-      {hosts && !hosts.ok ? (
-        <div
-          className="error-banner"
-          style={{ display: "flex", gap: 12, alignItems: "center" }}
-        >
-          <span style={{ flex: 1 }}>
-            {hosts.message ??
-              "Hosts file is missing DevStack entries for .test domains."}
-          </span>
-          <button
-            type="button"
-            className="btn btn-install"
-            disabled={busy}
-            onClick={() => void repairHosts()}
-          >
-            Fix hosts
-          </button>
-        </div>
-      ) : null}
-      {stack?.portNotice && stack.portNotice.length > 0 ? (
-        <div className="port-notice-banner" role="status">
-          {stack.portNotice.map((line) => (
-            <p key={line}>{line}</p>
-          ))}
-        </div>
-      ) : null}
-      {error ? <div className="error-banner">{error}</div> : null}
-      {progress && !starting ? <ProgressToast progress={progress} /> : null}
-      {!sitesLoaded ? (
-        <div className="loading" data-testid="sites-loading">
-          Loading sites…
-        </div>
-      ) : details.length === 0 ? (
-        <SitesEmptyState
-          busy={busy}
-          onAddFolder={() => setShowAddSite(true)}
-          onCreateWordPress={() => setShowNewWp(true)}
-          onTemplates={() => setShowTemplates(true)}
-          onImport={() => {
-            if (templates.length > 0) setShowDuplicate(true);
-            else window.location.hash = "#/backups";
-          }}
-        />
-      ) : (
-        <div className="sites-grid" data-testid="sites-grid">
-          {details.map((d) => (
-            <SiteTile
-              key={d.site.id}
-              details={d}
-              stack={stack}
-              phpOptions={phpInstalled.map((p) => runtimeValue(p))}
-              busy={busy || patching}
-              onOpenDetail={() => openSite(d.site.id)}
-              onOpen={() => void openSiteWithHostsCheck(d.site)}
-              onOpenUrl={(url) => void openWithHostsCheck(url)}
-              onFolder={() =>
-                void openInFileManager(d.absolutePath).catch((e) =>
-                  setError(e instanceof Error ? e.message : String(e)),
-                )
-              }
-              onTerminal={() => void tileTerminal(d.site.id, d.absolutePath)}
-              onDatabase={() => void tileDatabase(d.site.id)}
-              onHttps={(https) => void patch(d.site.id, { https })}
-              onPhp={(phpVersion) => void patch(d.site.id, { phpVersion })}
-              onXdebug={(on) => void toggleXdebug(d.site.id, on)}
-              onMobilePreview={() =>
-                setMobileSite({ id: d.site.id, name: d.site.name })
-              }
-            />
-          ))}
-        </div>
-      )}
-
+  const sharedModals = (
+    <>
       {portConflict && !portConflict.ok ? (
         <PortConflictDialog
           conflict={portConflict}
@@ -679,25 +428,6 @@ export function SitesPage({
         />
       ) : null}
 
-      {showAddSite ? (
-        <AddSiteModal
-          phpInstalled={phpInstalled}
-          nodeInstalled={nodeInstalled}
-          savedTemplates={templates}
-          onClose={() => setShowAddSite(false)}
-          onCreatedSite={async (siteId) => {
-            setShowAddSite(false);
-            await refresh();
-            openSite(siteId);
-          }}
-          onCreatedFromTemplate={async (result) => {
-            setShowAddSite(false);
-            await refresh();
-            setTemplateResult(result);
-          }}
-        />
-      ) : null}
-
       {showNewWp ? (
         <NewWordpressModal
           phpInstalled={phpInstalled}
@@ -707,7 +437,6 @@ export function SitesPage({
             setShowNewWp(false);
             await refresh();
             setCredentials(result);
-            // Keep credentials modal visible — do not navigate away yet.
           }}
         />
       ) : null}
@@ -724,6 +453,7 @@ export function SitesPage({
               label: `Site · ${d.site.name} (${d.site.domain})`,
             })),
           ]}
+          defaultSource={selected?.site.id}
           phpInstalled={phpInstalled}
           onClose={() => setShowDuplicate(false)}
           onSubmit={async (req) => {
@@ -790,6 +520,272 @@ export function SitesPage({
           }}
         />
       ) : null}
+    </>
+  );
+
+  if (showAddSite) {
+    return (
+      <div className="sites-workspace" data-testid="sites-workspace" style={{ flexDirection: "column" }}>
+        <AddSiteModal
+          variant="page"
+          phpInstalled={phpInstalled}
+          nodeInstalled={nodeInstalled}
+          savedTemplates={templates}
+          onClose={() => setShowAddSite(false)}
+          onCreatedSite={async (siteId) => {
+            setShowAddSite(false);
+            await refresh();
+            openSite(siteId);
+          }}
+          onCreatedFromTemplate={async (result) => {
+            setShowAddSite(false);
+            await refresh();
+            setTemplateResult(result);
+          }}
+        />
+        {progress ? <ProgressToast progress={progress} /> : null}
+        {error ? <div className="error-banner">{error}</div> : null}
+        {sharedModals}
+      </div>
+    );
+  }
+
+  return (
+    <div
+      className="sites-workspace"
+      data-testid="sites-workspace"
+      style={{ flexDirection: "column", height: "100%" }}
+    >
+      {stack || starting ? (
+        <div style={{ flexShrink: 0, padding: "10px 16px 0" }}>
+          <SitesStatusBanner
+            running={stackRunning}
+            starting={starting}
+            phases={startPhases}
+            stack={stack}
+            busy={busy || starting || stackOpInflight.current}
+            onStart={() => void toggleStack()}
+            onStop={() => void toggleStack()}
+          />
+        </div>
+      ) : null}
+      {hosts && !hosts.ok ? (
+        <div
+          className="error-banner"
+          style={{ display: "flex", gap: 12, alignItems: "center", margin: "8px 16px 0" }}
+        >
+          <span style={{ flex: 1 }}>
+            {hosts.message ??
+              "Hosts file is missing DevStack entries for .test domains."}
+          </span>
+          <button
+            type="button"
+            className="btn btn-install"
+            disabled={busy}
+            onClick={() => void repairHosts()}
+          >
+            Fix hosts
+          </button>
+        </div>
+      ) : null}
+      {stack?.portNotice && stack.portNotice.length > 0 ? (
+        <div className="port-notice-banner" role="status" style={{ margin: "8px 16px 0" }}>
+          {stack.portNotice.map((line) => (
+            <p key={line}>{line}</p>
+          ))}
+        </div>
+      ) : null}
+      {error ? <div className="error-banner" style={{ margin: "8px 16px 0" }}>{error}</div> : null}
+      {progress && !starting ? <ProgressToast progress={progress} /> : null}
+
+      <div style={{ display: "flex", flex: 1, minHeight: 0 }}>
+        <aside className="sites-side">
+          <h2>Sites</h2>
+          <div className="sites-search">
+            <IconSearch />
+            <input
+              placeholder="Search sites"
+              value={siteSearch}
+              data-testid="sites-search"
+              onChange={(e) => setSiteSearch(e.target.value)}
+            />
+          </div>
+          <div className="sites-list" data-testid="sites-list">
+            {!sitesLoaded ? (
+              <SitesListSkeleton />
+            ) : filteredDetails.length === 0 && details.length > 0 ? (
+              <p className="muted" style={{ padding: "8px 6px", fontSize: 13 }}>
+                No sites match “{siteSearch.trim()}”.
+              </p>
+            ) : (
+              filteredDetails.map((d) => {
+                const state = siteState(d);
+                const running = state === "running";
+                const label =
+                  state === "running"
+                    ? "Running"
+                    : state === "error"
+                      ? "Error"
+                      : state === "warning"
+                        ? "Warning"
+                        : "Stopped";
+                return (
+                  <button
+                    key={d.site.id}
+                    type="button"
+                    className={`site-row ${selectedId === d.site.id ? "sel" : ""}`}
+                    data-testid={`site-row-${d.site.id}`}
+                    onClick={() => openSite(d.site.id)}
+                  >
+                    <span className={`dot ${running ? "on" : ""}`} aria-hidden />
+                    <span className="site-row-name">{d.site.domain || d.site.name}</span>
+                    <span className="site-row-st">{label}</span>
+                  </button>
+                );
+              })
+            )}
+          </div>
+          <div className="sites-side-foot">
+            <button
+              type="button"
+              className="sites-plus"
+              aria-label="Add site"
+              data-testid="add-site"
+              disabled={busy}
+              onClick={() => setShowAddSite(true)}
+            >
+              <IconPlus />
+            </button>
+            <div className="sites-side-foot-meta">
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => setShowAddSite(true)}
+              >
+                Add site
+              </button>
+              <button
+                type="button"
+                disabled={busy}
+                title="Clone (duplicate) a site or template into a new site"
+                onClick={() => setShowDuplicate(true)}
+              >
+                Clone
+              </button>
+              <button
+                type="button"
+                disabled={busy}
+                data-testid="new-from-template"
+                title="Laravel, Symfony, Statamic, Drupal, Joomla, WooCommerce"
+                onClick={() => setShowTemplates(true)}
+              >
+                From template
+              </button>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => setShowNewWp(true)}
+              >
+                New WordPress
+              </button>
+              {details.length > 0 ? (
+                <button
+                  type="button"
+                  disabled={busy}
+                  data-testid="delete-all-sites"
+                  title="Remove every site from DevStack (disk delete is opt-in and gated)"
+                  onClick={() => setShowDeleteAll(true)}
+                >
+                  Delete all
+                </button>
+              ) : null}
+            </div>
+          </div>
+        </aside>
+
+        <div className="sites-main">
+          {!sitesLoaded ? (
+            <SiteDetailSkeleton />
+          ) : details.length === 0 ? (
+            <SitesEmptyState
+              busy={busy}
+              onAddFolder={() => setShowAddSite(true)}
+              onCreateWordPress={() => setShowNewWp(true)}
+              onTemplates={() => setShowTemplates(true)}
+              onImport={() => {
+                if (templates.length > 0) setShowDuplicate(true);
+                else window.location.hash = "#/settings/backups";
+              }}
+            />
+          ) : selected ? (
+            <SiteDetailPanel
+              details={selected}
+              stack={stack}
+              phpInstalled={phpInstalled}
+              nodeInstalled={nodeInstalled}
+              busy={busy || patching}
+              patching={patching}
+              lastBackup={lastBackup}
+              hostsOk={hosts?.ok !== false}
+              tab={detailTab}
+              onTab={setDetailTab}
+              stackRunning={stackRunning}
+              starting={starting}
+              stackBusy={busy || starting || stackOpInflight.current}
+              onToggleStack={() => void toggleStack()}
+              onPatch={(u) => void patch(selected.site.id, u)}
+              onMarkTemplate={() =>
+                void runJob(async () => {
+                  await client.markTemplate(selected.site.id);
+                })
+              }
+              onDuplicate={() => setShowDuplicate(true)}
+              onBackup={() =>
+                void runJob(async () => {
+                  const r = await client.backupSiteDatabase(selected.site.id);
+                  setLastBackup(`${r.path} (${formatBytes(r.bytes)})`);
+                })
+              }
+              onRestore={(path) =>
+                void runJob(async () => {
+                  await client.restoreSiteDatabase(selected.site.id, path);
+                })
+              }
+              onOpenInBrowser={() => void openSiteWithHostsCheck(selected.site)}
+              onFixHosts={() => void repairHosts()}
+              onToast={setError}
+              onXdebug={(on) => void toggleXdebug(selected.site.id, on)}
+              onTerminal={() =>
+                void tileTerminal(selected.site.id, selected.absolutePath)
+              }
+              onRefresh={() => void refresh()}
+              onMobilePreview={() =>
+                setMobileSite({ id: selected.site.id, name: selected.site.name })
+              }
+              onDeleted={(warnings) => {
+                if (warnings.length) {
+                  setError(warnings.join(" · "));
+                }
+                clearSelection();
+                void refresh();
+              }}
+            />
+          ) : (
+            <div className="sites-main-empty">Select a site</div>
+          )}
+          {sitesRefreshing ? (
+            <span
+              className="muted"
+              style={{ position: "absolute", top: 12, right: 16, fontSize: 11 }}
+              data-testid="sites-updating"
+            >
+              Updating…
+            </span>
+          ) : null}
+        </div>
+      </div>
+
+      {sharedModals}
     </div>
   );
 }
@@ -1186,640 +1182,6 @@ function CredentialsModal({
         </button>
       </div>
     </Modal>
-  );
-}
-
-function SiteDetail({
-  details,
-  stack,
-  phpInstalled,
-  nodeInstalled,
-  busy,
-  patching,
-  lastBackup,
-  hostsOk,
-  onBack,
-  onPatch,
-  onMarkTemplate,
-  onDuplicate,
-  onBackup,
-  onRestore,
-  onOpenInBrowser,
-  onFixHosts,
-  onToast,
-  onXdebug,
-  onTerminal,
-  onRefresh,
-  onMobilePreview,
-  onDeleted,
-}: {
-  details: SiteDetails;
-  stack: StackStatus | null;
-  phpInstalled: InstalledPackage[];
-  nodeInstalled: InstalledPackage[];
-  busy: boolean;
-  patching?: boolean;
-  lastBackup: string | null;
-  hostsOk: boolean;
-  onBack: () => void;
-  onPatch: (u: {
-    phpVersion?: string | null;
-    nodeVersion?: string | null;
-    https?: boolean;
-    webServer?: string | null;
-  }) => void;
-  onMarkTemplate: () => void;
-  onDuplicate: () => void;
-  onBackup: () => void;
-  onRestore: (path: string) => void;
-  onOpenInBrowser: () => void;
-  onFixHosts: () => void;
-  onToast: (message: string | null) => void;
-  onXdebug: (enabled: boolean) => void;
-  onTerminal: () => void;
-  onRefresh: () => void;
-  onMobilePreview: () => void;
-  onDeleted: (warnings: string[]) => void;
-}) {
-  const site = details.site;
-  const siteUrl = siteOpenUrl(site, stack);
-  const [restorePath, setRestorePath] = useState("");
-  const [importPath, setImportPath] = useState("");
-  const [srFrom, setSrFrom] = useState("");
-  const [srTo, setSrTo] = useState("");
-  const [backupsDir, setBackupsDir] = useState<string | null>(null);
-  const [showDelete, setShowDelete] = useState(false);
-  const webServer = (site.webServer ?? "nginx").toLowerCase();
-  const dbName = details.databaseName ?? site.databaseName ?? null;
-
-  useEffect(() => {
-    void client
-      .getBackupsDir()
-      .then(setBackupsDir)
-      .catch((e) =>
-        onToast(e instanceof Error ? e.message : String(e)),
-      );
-  }, [onToast]);
-
-  const runOpen = (fn: () => Promise<void>) => {
-    void fn().catch((e) =>
-      onToast(e instanceof Error ? e.message : String(e)),
-    );
-  };
-
-  const phpOptions = phpInstalled.map((p) => runtimeValue(p));
-  const nodeOptions = nodeInstalled.map((p) => runtimeValue(p));
-  // Keep current selection visible even if no longer installed.
-  if (site.phpVersion && !phpOptions.includes(site.phpVersion)) {
-    phpOptions.unshift(site.phpVersion);
-  }
-  if (site.nodeVersion && !nodeOptions.includes(site.nodeVersion)) {
-    nodeOptions.unshift(site.nodeVersion);
-  }
-
-  return (
-    <div className="site-detail">
-      <div className="site-detail-bar">
-        <button type="button" className="btn btn-install" onClick={onBack}>
-          ← Back
-        </button>
-        <div className="site-detail-title">
-          <span className={`fw-icon fw-${details.framework}`}>
-            {details.frameworkIcon}
-          </span>
-          <div>
-            <strong>
-              {site.name}
-              {site.isTemplate ? (
-                <span className="tpl-badge">template</span>
-              ) : null}
-            </strong>
-            <div className="muted" style={{ fontSize: 12 }}>
-              {site.domain} · {webServer === "apache" ? "Apache" : "Nginx"}
-            </div>
-          </div>
-        </div>
-        <div className="row-actions">
-          {!hostsOk ? (
-            <button
-              type="button"
-              className="btn btn-install"
-              disabled={busy}
-              onClick={onFixHosts}
-            >
-              Fix hosts
-            </button>
-          ) : null}
-          <button
-            type="button"
-            className="btn btn-primary"
-            onClick={() => onOpenInBrowser()}
-          >
-            Open in browser
-          </button>
-        </div>
-      </div>
-
-      {details.reachability?.message &&
-      (details.reachability.state === "error" ||
-        details.reachability.state === "warning") ? (
-        <div
-          className="error-banner"
-          role="status"
-          data-testid="site-detail-reachability"
-          style={{ marginBottom: 12 }}
-        >
-          {details.reachability.message}
-        </div>
-      ) : null}
-
-      <div className="site-detail-grid">
-        <div className="panel-card settings-list">
-          <div className="settings-row" style={{ background: "#fafafa" }}>
-            <label>Environment</label>
-          </div>
-          <div className="settings-row settings-row-prominent" data-testid="site-php-row">
-            <label>
-              PHP
-              {phpInstalled.length === 0 ? (
-                <span className="hint">No versions installed yet</span>
-              ) : null}
-            </label>
-            {phpInstalled.length === 0 ? (
-              <button
-                type="button"
-                className="btn btn-install"
-                onClick={() => {
-                  window.location.hash = "#/php";
-                }}
-              >
-                Install PHP
-              </button>
-            ) : (
-              <select
-                className="native"
-                value={site.phpVersion ?? ""}
-                disabled={busy}
-                onChange={(e) =>
-                  onPatch({ phpVersion: e.target.value || null })
-                }
-              >
-                <option value="">System</option>
-                {phpOptions.map((v) => (
-                  <option key={v} value={v}>
-                    {v}
-                  </option>
-                ))}
-              </select>
-            )}
-          </div>
-          <div className="settings-row">
-            <label>
-              Web server
-              {patching ? (
-                <span className="hint btn-busy-label">
-                  <span className="btn-spinner" aria-hidden />
-                  Applying…
-                </span>
-              ) : null}
-            </label>
-            <select
-              className="native"
-              value={webServer === "apache" ? "apache" : "nginx"}
-              disabled={busy}
-              onChange={(e) => onPatch({ webServer: e.target.value })}
-            >
-              <option value="apache">Apache (full .htaccess)</option>
-              <option value="nginx">Nginx</option>
-            </select>
-          </div>
-          <div className="settings-row">
-            <label>
-              Node
-              {nodeInstalled.length === 0 ? (
-                <span className="hint">No versions installed yet</span>
-              ) : null}
-            </label>
-            {nodeInstalled.length === 0 ? (
-              <button
-                type="button"
-                className="btn btn-install"
-                onClick={() => {
-                  window.location.hash = "#/javascript";
-                }}
-              >
-                Install Node
-              </button>
-            ) : (
-              <select
-                className="native"
-                value={site.nodeVersion ?? ""}
-                disabled={busy}
-                onChange={(e) =>
-                  onPatch({ nodeVersion: e.target.value || null })
-                }
-              >
-                <option value="">System</option>
-                {nodeOptions.map((v) => (
-                  <option key={v} value={v}>
-                    {v}
-                  </option>
-                ))}
-              </select>
-            )}
-          </div>
-          <div className="settings-row">
-            <label>
-              HTTPS
-              {patching ? (
-                <span className="hint btn-busy-label">
-                  <span className="btn-spinner" aria-hidden />
-                  Applying…
-                </span>
-              ) : null}
-            </label>
-            <button
-              type="button"
-              className={`toggle ${site.https ? "on" : ""}`}
-              disabled={busy}
-              aria-busy={patching || undefined}
-              onClick={() => onPatch({ https: !site.https })}
-            />
-          </div>
-          <div className="settings-row" data-testid="site-xdebug-row">
-            <label>
-              Xdebug
-              <span className="hint">
-                Step debugging for this site (port 9003)
-              </span>
-            </label>
-            <button
-              type="button"
-              role="switch"
-              aria-checked={Boolean(site.xdebug)}
-              className={`toggle ${site.xdebug ? "on" : ""}`}
-              disabled={busy}
-              onClick={() => onXdebug(!site.xdebug)}
-            />
-          </div>
-          {site.xdebug ? (
-            <div className="settings-row settings-row-block">
-              <XdebugHints siteId={site.id} enabled={Boolean(site.xdebug)} />
-            </div>
-          ) : null}
-        </div>
-
-        <div className="panel-card settings-list">
-          <div className="settings-row" style={{ background: "#fafafa" }}>
-            <label>Paths &amp; database</label>
-          </div>
-          <div className="settings-row">
-            <label>
-              Document root
-              <span className="hint">{details.absolutePath}</span>
-            </label>
-            <button
-              type="button"
-              className="btn btn-install"
-              onClick={() =>
-                runOpen(() => openInFileManager(details.absolutePath))
-              }
-            >
-              Open folder
-            </button>
-          </div>
-          <div className="settings-row">
-            <label>
-              Editor
-              <span className="hint">Open path with the default app</span>
-            </label>
-            <button
-              type="button"
-              className="btn btn-install"
-              onClick={() => runOpen(() => openInEditor(details.absolutePath))}
-            >
-              Open in editor
-            </button>
-          </div>
-          <div className="settings-row">
-            <label>
-              Terminal
-              <span className="hint">
-                Shell in the site folder with this site's PHP, Composer and
-                Node on PATH
-              </span>
-            </label>
-            <button
-              type="button"
-              className="btn btn-install"
-              onClick={onTerminal}
-            >
-              Open terminal
-            </button>
-          </div>
-          <div className="settings-row">
-            <label>
-              Database
-              <span className="hint">
-                {details.databaseName
-                  ? `${details.databaseName}${
-                      details.databaseUser ? ` · ${details.databaseUser}` : ""
-                    }`
-                  : "Not detected"}
-              </span>
-            </label>
-            {details.phpmyadminUrl || details.databaseName ? (
-              <button
-                type="button"
-                className="btn btn-primary"
-                disabled={busy}
-                onClick={() =>
-                  runOpen(async () => {
-                    const url = await client.mintPhpmyadminSignonUrl(site.id);
-                    await openInBrowser(url);
-                  })
-                }
-              >
-                Open database
-              </button>
-            ) : (
-              <span className="muted" style={{ fontSize: 12 }}>
-                {details.framework === "wordpress"
-                  ? "Add DB_NAME to wp-config.php"
-                  : "—"}
-              </span>
-            )}
-          </div>
-          {details.hasWpConfig ? (
-            <div className="settings-row">
-              <label>
-                Site URL
-                <span className="hint">
-                  Sync WordPress siteurl/home to {siteUrl}
-                </span>
-              </label>
-              <button
-                type="button"
-                className="btn btn-install"
-                disabled={busy}
-                data-testid="repair-site-url"
-                onClick={() =>
-                  runOpen(async () => {
-                    const msg = await client.repairSiteUrl(site.id);
-                    onToast(msg);
-                  })
-                }
-              >
-                Repair site URL
-              </button>
-            </div>
-          ) : null}
-        </div>
-      </div>
-
-      <div className="panel-card settings-list" style={{ marginTop: 16 }}>
-        <div className="settings-row" style={{ background: "#fafafa" }}>
-          <label>Templates &amp; backups</label>
-        </div>
-        <div className="settings-row">
-          <label>
-            Starter template &amp; clone
-            <span className="hint">
-              Snapshot files + streaming DB dump (no size limit)
-            </span>
-          </label>
-          <div className="row-actions">
-            <button
-              type="button"
-              className="btn btn-install"
-              disabled={busy}
-              onClick={onMarkTemplate}
-            >
-              Mark as template
-            </button>
-            <button
-              type="button"
-              className="btn btn-install"
-              disabled={busy}
-              onClick={onDuplicate}
-            >
-              Clone / Duplicate…
-            </button>
-          </div>
-        </div>
-        <div className="settings-row">
-          <label>
-            Database backup
-            <span className="hint">
-              {lastBackup
-                ? `Last: ${lastBackup}`
-                : "mysqldump piped through gzip/zstd"}
-            </span>
-          </label>
-          <button
-            type="button"
-            className="btn btn-primary"
-            disabled={busy || !details.databaseName}
-            onClick={onBackup}
-          >
-            Backup database
-          </button>
-        </div>
-        <div className="settings-row">
-          <label>
-            Download database
-            <span className="hint">Save a streamed dump to any path</span>
-          </label>
-          <button
-            type="button"
-            className="btn btn-install"
-            disabled={busy || !details.databaseName}
-            onClick={() => {
-              const dest = window.prompt(
-                "Save dump as (.sql.gz):",
-                `~/Downloads/${site.id}.sql.gz`,
-              );
-              if (!dest?.trim()) return;
-              void (async () => {
-                try {
-                  const r = await client.downloadSiteDatabase(
-                    site.id,
-                    dest.trim(),
-                  );
-                  window.alert(`Saved ${formatBytes(r.bytes)} → ${r.path}`);
-                } catch (e) {
-                  window.alert(e instanceof Error ? e.message : String(e));
-                }
-              })();
-            }}
-          >
-            Download…
-          </button>
-        </div>
-        <div className="settings-row">
-          <label>
-            Import database
-            <span className="hint">
-              .sql / .sql.gz / .zst / .zip — WordPress auto search-replace
-            </span>
-          </label>
-          <div className="restore-row">
-            <input
-              value={importPath}
-              placeholder="/path/to/dump.sql.gz"
-              onChange={(e) => setImportPath(e.target.value)}
-            />
-            <button
-              type="button"
-              className="btn btn-primary"
-              disabled={busy || !importPath.trim() || !details.databaseName}
-              onClick={() => {
-                void (async () => {
-                  try {
-                    await client.importSiteDatabaseFile(
-                      site.id,
-                      importPath.trim(),
-                      srFrom.trim() || null,
-                      srTo.trim() || null,
-                    );
-                    window.alert("Import complete (URL rewrite applied when WP)");
-                  } catch (e) {
-                    window.alert(e instanceof Error ? e.message : String(e));
-                  }
-                })();
-              }}
-            >
-              Import
-            </button>
-          </div>
-        </div>
-        {details.framework !== "wordpress" ? (
-          <div className="settings-row">
-            <label>
-              Optional search → replace
-              <span className="hint">Non-WordPress URL rewrite</span>
-            </label>
-            <div className="restore-row">
-              <input
-                value={srFrom}
-                placeholder="old URL"
-                onChange={(e) => setSrFrom(e.target.value)}
-              />
-              <input
-                value={srTo}
-                placeholder="new URL"
-                onChange={(e) => setSrTo(e.target.value)}
-              />
-            </div>
-          </div>
-        ) : null}
-        <div className="settings-row">
-          <label>
-            Restore
-            <span className="hint">
-              .sql / .sql.gz / .sql.zst
-              {backupsDir ? ` · ${backupsDir}` : ""}
-            </span>
-          </label>
-          <div className="restore-row">
-            <input
-              value={restorePath}
-              placeholder="/path/to/backup.sql.gz"
-              onChange={(e) => setRestorePath(e.target.value)}
-            />
-            <button
-              type="button"
-              className="btn btn-install"
-              disabled={busy || !backupsDir}
-              title="Open backups folder"
-              onClick={() => {
-                if (!backupsDir) return;
-                runOpen(() => openInFileManager(backupsDir));
-              }}
-            >
-              Open folder
-            </button>
-            <button
-              type="button"
-              className="btn btn-install"
-              disabled={busy}
-              onClick={() => {
-                void browseDatabaseDump({
-                  defaultPath: backupsDir ?? undefined,
-                })
-                  .then((picked) => {
-                    if (picked) setRestorePath(picked);
-                  })
-                  .catch((e) =>
-                    onToast(e instanceof Error ? e.message : String(e)),
-                  );
-              }}
-            >
-              Browse
-            </button>
-            <button
-              type="button"
-              className="btn btn-install"
-              disabled={busy || !restorePath.trim() || !details.databaseName}
-              onClick={() => onRestore(restorePath.trim())}
-            >
-              Restore
-            </button>
-          </div>
-        </div>
-      </div>
-
-      <div className="panel-card settings-list" style={{ marginTop: 16 }}>
-        <div className="settings-row">
-          <label>
-            Mobile preview
-            <span className="hint">Open this site on a phone over Wi-Fi (QR code)</span>
-          </label>
-          <button
-            type="button"
-            className="btn btn-install"
-            disabled={busy}
-            onClick={onMobilePreview}
-          >
-            Preview on phone
-          </button>
-        </div>
-      </div>
-
-      <SiteDomainPanel site={site} onChanged={onRefresh} />
-      <SitePhpIniPanel siteId={site.id} />
-      <SiteLogsPanel siteId={site.id} />
-      <SiteBackupsPanel siteId={site.id} />
-
-      <div className="danger-zone" style={{ marginTop: 16 }}>
-        <button
-          type="button"
-          className="danger-btn"
-          disabled={busy}
-          data-testid="delete-application"
-          onClick={() => setShowDelete(true)}
-        >
-          Delete Application
-        </button>
-      </div>
-
-      {showDelete ? (
-        <DeleteSiteModal
-          siteId={site.id}
-          siteName={site.name}
-          absolutePath={details.absolutePath}
-          parked={Boolean(site.parked)}
-          databaseName={dbName}
-          databaseUser={details.databaseUser ?? site.databaseUser ?? dbName}
-          canDeleteFolder={details.canDeleteFolder}
-          onClose={() => setShowDelete(false)}
-          onDeleted={(warnings) => {
-            setShowDelete(false);
-            onDeleted(warnings);
-          }}
-        />
-      ) : null}
-    </div>
   );
 }
 

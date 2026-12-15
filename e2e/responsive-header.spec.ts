@@ -22,7 +22,7 @@ test.describe("Herd-style header + Sites toolbar", () => {
 
       const header = page.getByTestId("page-header");
       await expect(header).toBeVisible();
-      await expect(page.getByTestId("page-header-title")).toHaveText("Sites");
+      await expect(page.getByTestId("page-header-title")).toHaveText("DevStack");
       await expect(page.getByTestId("sites-toolbar")).toBeVisible();
       await expect(page.getByTestId("stack-status-pill")).toContainText(
         "Stopped",

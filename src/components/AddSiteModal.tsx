@@ -20,6 +20,15 @@ import type {
   TemplateRecord,
 } from "../types";
 import { AsyncModal, BusyLabel, useAsyncJob } from "./AsyncModal";
+import {
+  IconBack,
+  IconBolt,
+  IconCheck,
+  IconFolder,
+  IconGlobe,
+  IconLock,
+  IconShield,
+} from "./icons";
 
 function runtimeValue(p: InstalledPackage): string {
   return p.version;
@@ -35,6 +44,26 @@ function slugify(name: string): string {
 type SavedPick = { type: "saved"; id: string; label: string };
 type KindPick = { type: "kind"; kind: SiteTemplateKind; label: string };
 type StarterPick = KindPick | SavedPick;
+
+const STARTER_MARK: Record<string, { bg: string; label: string }> = {
+  wordpress: { bg: "#21759b", label: "WP" },
+  woocommerce: { bg: "#7f54b3", label: "Woo" },
+  laravel: { bg: "#ff2d20", label: "Lv" },
+  react: { bg: "#0ea5e9", label: "Re" },
+  nextjs: { bg: "#111827", label: "Nx" },
+  php: { bg: "#777bb4", label: "PHP" },
+  html: { bg: "#64748b", label: "HTML" },
+  empty: { bg: "#94a3b8", label: "{ }" },
+  park: { bg: "#6b737a", label: "…" },
+  symfony: { bg: "#000000", label: "Sy" },
+  drupal: { bg: "#0678be", label: "Dr" },
+  joomla: { bg: "#5091cd", label: "Jm" },
+  statamic: { bg: "#ff269e", label: "St" },
+};
+
+function starterMark(kind: string): { bg: string; label: string } {
+  return STARTER_MARK[kind] ?? { bg: "#64748b", label: kind.slice(0, 2).toUpperCase() };
+}
 
 function RecommendedBadge({ show }: { show: boolean }) {
   if (!show) return null;
@@ -159,6 +188,7 @@ export function AddSiteModal({
   savedTemplates,
   onClose,
   onCreatedFromTemplate,
+  variant = "modal",
 }: {
   phpInstalled: InstalledPackage[];
   nodeInstalled: InstalledPackage[];
@@ -166,6 +196,8 @@ export function AddSiteModal({
   onClose: () => void;
   onCreatedSite?: (siteId: string) => Promise<void>;
   onCreatedFromTemplate: (result: CreateFromTemplateResult) => Promise<void>;
+  /** Inline LocalWP-style wizard vs classic modal chrome. */
+  variant?: "modal" | "page";
 }) {
   const job = useAsyncJob();
   const [starters, setStarters] = useState<SiteTemplateInfo[]>([]);
@@ -191,6 +223,7 @@ export function AddSiteModal({
   });
   const [dbInstallBusy, setDbInstallBusy] = useState(false);
   const [dbInstallMsg, setDbInstallMsg] = useState<string | null>(null);
+  const [customize, setCustomize] = useState(false);
 
   useEffect(() => {
     setPhpInstalled(phpInstalledProp);
@@ -265,6 +298,21 @@ export function AddSiteModal({
       database: needsDb ? engine : undefined,
     });
   }, [kind, php, node, webServer, engine, needsPhp, needsNode, needsDb]);
+
+  const domainPreview = `${slugify(name) || "site"}.test`;
+  const stackSummaryParts = [
+    webServer === "apache" ? "Apache" : "Nginx",
+    needsPhp && (php || recommendation?.php?.recommended)
+      ? `PHP ${(php || recommendation?.php?.recommended || "").replace(/^(\d+\.\d+).*/, "$1")}`
+      : null,
+    needsNode && (node || recommendation?.node?.recommended)
+      ? `Node ${(node || recommendation?.node?.recommended || "").replace(/^(\d+).*/, "$1")}`
+      : null,
+    needsDb ? (engine === "mysql" ? "MySQL" : "MariaDB 11") : null,
+  ].filter(Boolean);
+  const stackSummary = `${stackSummaryParts.join(" + ")}${
+    https ? ` · HTTPS on ${domainPreview}` : ` · ${domainPreview}`
+  }`;
 
   const pickFolder = async () => {
     setPickError(null);
@@ -361,141 +409,19 @@ export function AddSiteModal({
 
   const webServerIsRec = recommendation?.webServer === webServer;
   const dbIsRec = recommendation?.database?.recommended === engine;
+  const canSubmit =
+    !job.busy && !!name.trim() && !(kind === "park" && !path.trim());
 
-  return (
-    <AsyncModal
-      title="Add site"
-      description="Pick a starter — DevStack prefills the recommended stack. Override anytime. Uses managed PHP/Composer/Node/WP-CLI/DB only."
-      busy={job.busy}
-      progress={job.progress}
-      error={job.error ?? pickError}
-      wide
-      testId="add-site-modal"
-      onClose={() => {
-        if (!job.busy) onClose();
-      }}
-      actions={
-        <>
-          <button
-            type="button"
-            className="btn"
-            data-testid="add-site-cancel"
-            onClick={cancel}
-          >
-            {job.busy ? "Cancel job" : "Cancel"}
-          </button>
-          <button
-            type="button"
-            className="btn btn-primary"
-            disabled={
-              job.busy || !name.trim() || (kind === "park" && !path.trim())
-            }
-            data-testid="add-site-submit"
-            onClick={submit}
-          >
-            <BusyLabel
-              busy={job.busy}
-              idle="Create site"
-              busyText="Creating…"
-              progress={job.progress}
-            />
-          </button>
-        </>
-      }
-    >
-      <div className="field" style={{ marginTop: 0 }}>
-        <span className="modal-check-title">Starter</span>
-        <div className="template-kinds" role="radiogroup" aria-label="Starter">
-          {starters.map((s) => (
-            <button
-              key={s.kind}
-              type="button"
-              role="radio"
-              aria-checked={pick.type === "kind" && pick.kind === s.kind}
-              className={`chip chip-toggle ${
-                pick.type === "kind" && pick.kind === s.kind ? "on" : ""
-              }`}
-              data-testid={`starter-${s.kind}`}
-              disabled={job.busy}
-              onClick={() => {
-                if (s.kind === "park") {
-                  void pickFolder();
-                  return;
-                }
-                setPick({ type: "kind", kind: s.kind, label: s.label });
-              }}
-            >
-              {s.label}
-            </button>
-          ))}
-          {savedTemplates.map((t) => (
-            <button
-              key={`saved-${t.id}`}
-              type="button"
-              role="radio"
-              aria-checked={pick.type === "saved" && pick.id === t.id}
-              className={`chip chip-toggle ${
-                pick.type === "saved" && pick.id === t.id ? "on" : ""
-              }`}
-              data-testid={`starter-saved-${t.id}`}
-              disabled={job.busy}
-              onClick={() =>
-                setPick({
-                  type: "saved",
-                  id: t.id,
-                  label: `Saved · ${t.name}`,
-                })
-              }
-            >
-              Saved · {t.name}
-            </button>
-          ))}
-        </div>
-        {recommendation?.notes ? (
-          <p className="hint" style={{ marginTop: 6 }} data-testid="starter-rec-notes">
-            {recommendation.notes}
-            {recommendation.frameworkVersion
-              ? ` · Framework ${recommendation.frameworkVersion}`
-              : ""}
-          </p>
-        ) : pick.type === "saved" ? (
-          <p className="hint" style={{ marginTop: 6 }}>
-            Clone your saved template into a new site folder.
-          </p>
-        ) : null}
-      </div>
+  const selectStarterKind = (s: SiteTemplateInfo) => {
+    if (s.kind === "park") {
+      void pickFolder();
+      return;
+    }
+    setPick({ type: "kind", kind: s.kind, label: s.label });
+  };
 
-      <label className="field">
-        Name
-        <input
-          value={name}
-          disabled={job.busy}
-          data-testid="add-site-name"
-          onChange={(e) => setName(e.target.value)}
-        />
-      </label>
-      <label className="field">
-        Directory
-        <div style={{ display: "flex", gap: 8 }}>
-          <input
-            style={{ flex: 1 }}
-            value={path}
-            disabled={job.busy}
-            data-testid="add-site-path"
-            onChange={(e) => setPath(e.target.value)}
-          />
-          <button
-            type="button"
-            className="btn btn-install"
-            disabled={job.busy}
-            title="Browse for a folder"
-            onClick={() => void pickFolder()}
-          >
-            Browse
-          </button>
-        </div>
-      </label>
-
+  const runtimeFields = (
+    <>
       <div className="field-row">
         {needsPhp ? (
           <RuntimeField
@@ -628,12 +554,384 @@ export function AddSiteModal({
         />
         HTTPS (.test certificate)
       </label>
+    </>
+  );
 
-      {job.busy || logLines.length ? (
-        <pre className="code-block starter-log" data-testid="add-site-log">
-          {logLines.join("\n") || "Starting…"}
-        </pre>
-      ) : null}
+  const progressLog =
+    job.busy || logLines.length ? (
+      <pre className="code-block starter-log" data-testid="add-site-log">
+        {logLines.join("\n") || "Starting…"}
+      </pre>
+    ) : null;
+
+  if (variant === "page") {
+    const setupActive = Boolean(pick);
+    return (
+      <div className="add-site-wizard" data-testid="add-site-modal">
+        <div className="add-site-wizard-head">
+          <button
+            type="button"
+            className="btn btn-install"
+            aria-label="Back"
+            data-testid="add-site-cancel"
+            disabled={job.busy}
+            onClick={cancel}
+          >
+            <IconBack />
+          </button>
+          <h1>Add New Site</h1>
+        </div>
+
+        <div className="wizard-steps" aria-label="Wizard steps">
+          <div className={`wizard-step ${setupActive ? "done" : "on"}`}>
+            <span className="n" aria-hidden>
+              {setupActive ? <IconCheck size={12} /> : "1"}
+            </span>
+            Starter
+          </div>
+          <div className={`wizard-step ${setupActive ? "on" : ""}`}>
+            <span className="n" aria-hidden>
+              2
+            </span>
+            Setup
+          </div>
+        </div>
+
+        {(job.error ?? pickError) ? (
+          <div className="error-banner" role="alert">
+            {job.error ?? pickError}
+          </div>
+        ) : null}
+
+        <div className="starter-section-label">Choose a starter</div>
+        <div className="starter-cards" role="radiogroup" aria-label="Starter">
+          {starters.map((s) => {
+            const mark = starterMark(s.kind);
+            const on = pick.type === "kind" && pick.kind === s.kind;
+            return (
+              <button
+                key={s.kind}
+                type="button"
+                role="radio"
+                aria-checked={on}
+                className={`starter-card ${on ? "on" : ""}`}
+                data-testid={`starter-${s.kind}`}
+                disabled={job.busy}
+                onClick={() => selectStarterKind(s)}
+              >
+                {on ? (
+                  <span className="check" aria-hidden>
+                    <IconCheck size={11} />
+                  </span>
+                ) : null}
+                <span className="mark" style={{ background: mark.bg }}>
+                  {mark.label}
+                </span>
+                {s.label}
+              </button>
+            );
+          })}
+          {savedTemplates.map((t) => {
+            const on = pick.type === "saved" && pick.id === t.id;
+            return (
+              <button
+                key={`saved-${t.id}`}
+                type="button"
+                role="radio"
+                aria-checked={on}
+                className={`starter-card ${on ? "on" : ""}`}
+                data-testid={`starter-saved-${t.id}`}
+                disabled={job.busy}
+                onClick={() =>
+                  setPick({
+                    type: "saved",
+                    id: t.id,
+                    label: `Saved · ${t.name}`,
+                  })
+                }
+              >
+                {on ? (
+                  <span className="check" aria-hidden>
+                    <IconCheck size={11} />
+                  </span>
+                ) : null}
+                <span className="mark" style={{ background: "#0d7a53" }}>
+                  Sv
+                </span>
+                Saved · {t.name}
+              </button>
+            );
+          })}
+        </div>
+
+        {recommendation?.notes ? (
+          <p className="hint" style={{ marginTop: 0 }} data-testid="starter-rec-notes">
+            {recommendation.notes}
+            {recommendation.frameworkVersion
+              ? ` · Framework ${recommendation.frameworkVersion}`
+              : ""}
+          </p>
+        ) : pick.type === "saved" ? (
+          <p className="hint" style={{ marginTop: 0 }}>
+            Clone your saved template into a new site folder.
+          </p>
+        ) : null}
+
+        <div className="rec-stack">
+          <IconBolt />
+          <div>
+            <strong>Recommended Stack</strong>
+            <div style={{ marginTop: 2 }}>{stackSummary}</div>
+          </div>
+          <span className="sp" />
+          <label className="cust">
+            Customize
+            <button
+              type="button"
+              role="switch"
+              aria-checked={customize}
+              className={`toggle ${customize ? "on" : ""}`}
+              disabled={job.busy}
+              data-testid="add-site-customize"
+              onClick={() => setCustomize((v) => !v)}
+            />
+          </label>
+        </div>
+
+        <label className="field">
+          Site Name
+          <input
+            value={name}
+            disabled={job.busy}
+            data-testid="add-site-name"
+            onChange={(e) => setName(e.target.value)}
+          />
+        </label>
+
+        <label className="field">
+          Domain
+          <div
+            className="sites-search"
+            style={{ marginBottom: 0, height: 38, color: "inherit" }}
+            data-testid="add-site-domain-preview"
+          >
+            <IconGlobe />
+            <span style={{ flex: 1, fontSize: 13.5 }}>{domainPreview}</span>
+            {https ? (
+              <span className="badge-https">
+                <IconLock /> HTTPS
+              </span>
+            ) : null}
+          </div>
+        </label>
+
+        <label className="field">
+          Site Folder
+          {customize || kind === "park" ? (
+            <div style={{ display: "flex", gap: 8 }}>
+              <input
+                style={{ flex: 1 }}
+                value={path}
+                disabled={job.busy}
+                data-testid="add-site-path"
+                onChange={(e) => setPath(e.target.value)}
+              />
+              <button
+                type="button"
+                className="btn btn-install"
+                disabled={job.busy}
+                title="Browse for a folder"
+                onClick={() => void pickFolder()}
+              >
+                Browse
+              </button>
+            </div>
+          ) : (
+            <div
+              className="sites-search"
+              style={{ marginBottom: 0, height: 38, color: "inherit" }}
+              data-testid="add-site-path"
+            >
+              <IconFolder />
+              <span style={{ flex: 1, fontSize: 13.5 }}>{path}</span>
+            </div>
+          )}
+          <span className="hint">
+            DevStack keeps every site in its own folder. Folders of MAMP PRO and
+            WAMP are never used.
+          </span>
+        </label>
+
+        {customize ? runtimeFields : (
+          // Keep selects mounted (hidden) so tests / recommended badges still work
+          // when customize is off — page variant hides them visually.
+          <div hidden>{runtimeFields}</div>
+        )}
+
+        {progressLog}
+
+        <div className="wizard-foot">
+          <div className="wizard-foot-note">
+            <IconShield />
+            Ports are assigned automatically and never use 80 or 443.
+          </div>
+          <div className="wizard-foot-actions">
+            <button
+              type="button"
+              className="btn"
+              disabled={job.busy}
+              onClick={cancel}
+            >
+              {job.busy ? "Cancel job" : "Cancel"}
+            </button>
+            <button
+              type="button"
+              className="btn btn-primary"
+              disabled={!canSubmit}
+              data-testid="add-site-submit"
+              onClick={submit}
+            >
+              <BusyLabel
+                busy={job.busy}
+                idle="Create Site"
+                busyText="Creating…"
+                progress={job.progress}
+              />
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <AsyncModal
+      title="Add site"
+      description="Pick a starter — DevStack prefills the recommended stack. Override anytime. Uses managed PHP/Composer/Node/WP-CLI/DB only."
+      busy={job.busy}
+      progress={job.progress}
+      error={job.error ?? pickError}
+      wide
+      testId="add-site-modal"
+      onClose={() => {
+        if (!job.busy) onClose();
+      }}
+      actions={
+        <>
+          <button
+            type="button"
+            className="btn"
+            data-testid="add-site-cancel"
+            onClick={cancel}
+          >
+            {job.busy ? "Cancel job" : "Cancel"}
+          </button>
+          <button
+            type="button"
+            className="btn btn-primary"
+            disabled={!canSubmit}
+            data-testid="add-site-submit"
+            onClick={submit}
+          >
+            <BusyLabel
+              busy={job.busy}
+              idle="Create site"
+              busyText="Creating…"
+              progress={job.progress}
+            />
+          </button>
+        </>
+      }
+    >
+      <div className="field" style={{ marginTop: 0 }}>
+        <span className="modal-check-title">Starter</span>
+        <div className="template-kinds" role="radiogroup" aria-label="Starter">
+          {starters.map((s) => (
+            <button
+              key={s.kind}
+              type="button"
+              role="radio"
+              aria-checked={pick.type === "kind" && pick.kind === s.kind}
+              className={`chip chip-toggle ${
+                pick.type === "kind" && pick.kind === s.kind ? "on" : ""
+              }`}
+              data-testid={`starter-${s.kind}`}
+              disabled={job.busy}
+              onClick={() => selectStarterKind(s)}
+            >
+              {s.label}
+            </button>
+          ))}
+          {savedTemplates.map((t) => (
+            <button
+              key={`saved-${t.id}`}
+              type="button"
+              role="radio"
+              aria-checked={pick.type === "saved" && pick.id === t.id}
+              className={`chip chip-toggle ${
+                pick.type === "saved" && pick.id === t.id ? "on" : ""
+              }`}
+              data-testid={`starter-saved-${t.id}`}
+              disabled={job.busy}
+              onClick={() =>
+                setPick({
+                  type: "saved",
+                  id: t.id,
+                  label: `Saved · ${t.name}`,
+                })
+              }
+            >
+              Saved · {t.name}
+            </button>
+          ))}
+        </div>
+        {recommendation?.notes ? (
+          <p className="hint" style={{ marginTop: 6 }} data-testid="starter-rec-notes">
+            {recommendation.notes}
+            {recommendation.frameworkVersion
+              ? ` · Framework ${recommendation.frameworkVersion}`
+              : ""}
+          </p>
+        ) : pick.type === "saved" ? (
+          <p className="hint" style={{ marginTop: 6 }}>
+            Clone your saved template into a new site folder.
+          </p>
+        ) : null}
+      </div>
+
+      <label className="field">
+        Name
+        <input
+          value={name}
+          disabled={job.busy}
+          data-testid="add-site-name"
+          onChange={(e) => setName(e.target.value)}
+        />
+      </label>
+      <label className="field">
+        Directory
+        <div style={{ display: "flex", gap: 8 }}>
+          <input
+            style={{ flex: 1 }}
+            value={path}
+            disabled={job.busy}
+            data-testid="add-site-path"
+            onChange={(e) => setPath(e.target.value)}
+          />
+          <button
+            type="button"
+            className="btn btn-install"
+            disabled={job.busy}
+            title="Browse for a folder"
+            onClick={() => void pickFolder()}
+          >
+            Browse
+          </button>
+        </div>
+      </label>
+
+      {runtimeFields}
+      {progressLog}
     </AsyncModal>
   );
 }

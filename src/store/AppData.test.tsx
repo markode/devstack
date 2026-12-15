@@ -85,6 +85,7 @@ vi.mock("../client", () => ({
     ];
   }),
   listInstalled: vi.fn(async () => []),
+  getBackupsDir: vi.fn(async () => "/tmp/backups"),
   getStackStatus: vi.fn(async () => ({
     nginx: true,
     apache: false,
@@ -195,19 +196,18 @@ describe("Sites cache + loading vs empty", () => {
   it("shows loading, not empty, before the first successful load", async () => {
     listDelayMs = 60;
     render(<SitesHarness />);
-    expect(screen.getByTestId("sites-loading")).toBeTruthy();
+    expect(screen.getByTestId("sites-list-skeleton")).toBeTruthy();
     expect(screen.queryByTestId("sites-empty")).toBeNull();
     await waitFor(() => {
-      expect(screen.getByTestId("sites-grid")).toBeTruthy();
+      expect(screen.getByTestId("site-row-a")).toBeTruthy();
     });
     expect(screen.queryByTestId("sites-empty")).toBeNull();
-    expect(screen.getByText("alpha")).toBeTruthy();
-    expect(screen.getByText("beta")).toBeTruthy();
+    expect(screen.getByTestId("site-row-b")).toBeTruthy();
   });
 
   it("renders cached tiles immediately after tab switch (no empty flash)", async () => {
     render(<SitesHarness />);
-    await waitFor(() => expect(screen.getByTestId("sites-grid")).toBeTruthy());
+    await waitFor(() => expect(screen.getByTestId("site-row-a")).toBeTruthy());
     const callsAfterFirst = listCalls;
 
     fireEvent.click(screen.getByTestId("tab-php"));
@@ -218,20 +218,20 @@ describe("Sites cache + loading vs empty", () => {
     fireEvent.click(screen.getByTestId("tab-sites"));
 
     // Cache must paint immediately — not wait for the network.
-    expect(screen.getByTestId("sites-grid")).toBeTruthy();
+    expect(screen.getByTestId("sites-list")).toBeTruthy();
     expect(screen.queryByTestId("sites-empty")).toBeNull();
-    expect(screen.getByText("alpha")).toBeTruthy();
-    expect(screen.getByText("beta")).toBeTruthy();
+    expect(screen.getByTestId("site-row-a")).toBeTruthy();
+    expect(screen.getByTestId("site-row-b")).toBeTruthy();
 
     // Background refresh may fire, but must not clear tiles meanwhile.
     await waitFor(() => expect(listCalls).toBeGreaterThan(callsAfterFirst));
-    expect(screen.getByTestId("sites-grid")).toBeTruthy();
+    expect(screen.getByTestId("sites-list")).toBeTruthy();
     expect(screen.queryByTestId("sites-empty")).toBeNull();
   });
 
   it("keeps cache when a refresh fails", async () => {
     render(<SitesHarness />);
-    await waitFor(() => expect(screen.getByTestId("sites-grid")).toBeTruthy());
+    await waitFor(() => expect(screen.getByTestId("site-row-a")).toBeTruthy());
 
     listFail = true;
     listDelayMs = 20;
@@ -239,8 +239,8 @@ describe("Sites cache + loading vs empty", () => {
     fireEvent.click(screen.getByTestId("tab-sites"));
 
     await waitFor(() => expect(listCalls).toBeGreaterThan(1));
-    expect(screen.getByTestId("sites-grid")).toBeTruthy();
-    expect(screen.getByText("alpha")).toBeTruthy();
+    expect(screen.getByTestId("sites-list")).toBeTruthy();
+    expect(screen.getByTestId("site-row-a")).toBeTruthy();
     expect(screen.queryByTestId("sites-empty")).toBeNull();
   });
 });
@@ -364,7 +364,7 @@ describe("AppData snapshot + boot", () => {
         <SitesPage active />
       </AppDataProvider>,
     );
-    await waitFor(() => expect(screen.getByTestId("sites-grid")).toBeTruthy());
+    await waitFor(() => expect(screen.getByTestId("site-row-a")).toBeTruthy());
     await waitFor(() => expect(probeCalls).toBeGreaterThan(0));
     expect(listCalls).toBe(1);
     expect(probeCalls).toBe(1);

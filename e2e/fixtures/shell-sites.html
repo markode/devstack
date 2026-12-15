@@ -3,66 +3,96 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>DevStack Sites v0.2.9 fixture</title>
+    <title>DevStack Sites v0.4 fixture</title>
     <link rel="stylesheet" href="/src/styles.css" />
   </head>
   <body>
     <div class="app-shell platform-windows" data-platform="windows" data-testid="app-shell">
-      <aside class="sidebar platform-windows" data-testid="sidebar">
-        <div class="sidebar-top" data-tauri-drag-region>
-          <div class="brand"><div class="brand-mark">DS</div><div class="brand-name">DevStack</div></div>
-        </div>
-        <nav class="sidebar-nav" aria-label="Main">
-          <button type="button" class="nav-item active" data-nav="sites"><span class="nav-icon" style="background:#007aff">W</span><span class="nav-label">Sites</span></button>
-          <button type="button" class="nav-item" data-nav="mail"><span class="nav-icon" style="background:#0a84ff">M</span><span class="nav-label">Mail</span></button>
-          <button type="button" class="nav-item" data-nav="dumps"><span class="nav-icon" style="background:#ff6b35">D</span><span class="nav-label">Dumps</span></button>
-          <button type="button" class="nav-item" data-nav="backups"><span class="nav-icon" style="background:#30a46c">B</span><span class="nav-label">Backups</span></button>
-          <button type="button" class="nav-item" data-nav="sharing"><span class="nav-icon" style="background:#30b0c7">↗</span><span class="nav-label">Sharing</span></button>
-        </nav>
-      </aside>
-      <main class="content">
-        <header class="content-header platform-windows" data-testid="page-header">
-          <div class="content-title">Sites</div>
-        </header>
-        <div class="content-body">
-          <div class="stack-banner stack-banner-stopped" data-testid="stack-banner" data-state="stopped">
-            <div class="stack-banner-body">
-              <strong>Stack stopped, sites are not running</strong>
-              <span class="muted">Start the web server and database to serve your .test domains.</span>
-            </div>
-            <button type="button" class="btn btn-primary">Start</button>
+      <header class="content-header platform-windows" data-testid="page-header">
+        <div class="content-title">DevStack</div>
+      </header>
+      <div class="app-body">
+        <aside class="nav-rail platform-windows" data-testid="sidebar" data-nav-rail>
+          <div class="nav-rail-brand" data-tauri-drag-region>
+            <div class="nav-rail-logo" aria-hidden></div>
+            <div class="nav-rail-name">DevStack</div>
           </div>
-          <div class="stack-banner stack-banner-compact" data-testid="stack-banner-running" data-state="running">
-            <span class="status-dot on"></span>
-            <span class="stack-banner-text">Running · Nginx · MariaDB</span>
-          </div>
-          <div class="sites-grid">
-            <article class="site-tile" data-testid="site-tile">
-              <div class="site-tile-top">
-                <span class="fw-icon fw-wordpress">WP</span>
-                <div class="site-tile-heading">
-                  <div class="site-tile-name">blog</div>
-                  <div class="site-tile-domain" data-testid="site-tile-url">blog.test:8443</div>
+          <nav class="nav-rail-nav" aria-label="Main">
+            <button type="button" class="nav-rail-item on" data-nav="sites" data-testid="nav-sites">Sites</button>
+            <button type="button" class="nav-rail-item" data-nav="services" data-testid="nav-services">Services</button>
+            <button type="button" class="nav-rail-item" data-nav="mail" data-testid="nav-mail">Mailpit</button>
+            <button type="button" class="nav-rail-item" data-nav="settings" data-testid="nav-settings">Settings</button>
+          </nav>
+          <div class="nav-rail-sp"></div>
+          <div class="nav-rail-ver">v0.4.0</div>
+        </aside>
+        <main class="content">
+          <div class="content-body content-body-flush">
+            <div class="sites-workspace" data-testid="sites-workspace">
+              <aside class="sites-side">
+                <h2>Sites</h2>
+                <div class="sites-search"><input placeholder="Search sites" /></div>
+                <div class="sites-list">
+                  <button type="button" class="site-row sel" data-testid="site-row">
+                    <span class="dot on"></span>
+                    <span class="site-row-name">blog.test</span>
+                    <span class="site-row-st">Running</span>
+                  </button>
                 </div>
-                <span class="site-tile-status"><span class="status-dot on"></span>Running</span>
+                <div class="sites-side-foot">
+                  <button type="button" class="sites-plus" aria-label="Add site">+</button>
+                  <span>Add site</span>
+                </div>
+              </aside>
+              <div class="sites-main">
+                <div class="sd-head">
+                  <div>
+                    <div class="sd-title">blog.test <span class="dot on"></span></div>
+                    <div class="sd-sub"><b>Running</b><span class="sd-sep">·</span>WordPress</div>
+                  </div>
+                  <div class="sd-actions">
+                    <button type="button" class="btn pri">Open Site</button>
+                    <button type="button" class="btn">WP Admin</button>
+                    <button type="button" class="btn">Stop Site</button>
+                  </div>
+                </div>
+                <div class="sd-tabs">
+                  <button type="button" class="sd-tab on">Overview</button>
+                  <button type="button" class="sd-tab">Database</button>
+                  <button type="button" class="sd-tab">Tools</button>
+                  <button type="button" class="sd-tab">Logs</button>
+                </div>
+                <div class="kv">
+                  <div class="kv-row">
+                    <div class="kv-k">Site Domain</div>
+                    <div class="kv-v"><span data-testid="site-tile-url">blog.test:8443</span></div>
+                    <div class="kv-r"></div>
+                  </div>
+                </div>
+                <div class="stack-banner stack-banner-stopped" data-testid="stack-banner" data-state="stopped" style="margin-top:16px">
+                  <div class="stack-banner-body">
+                    <strong>Stack stopped, sites are not running</strong>
+                  </div>
+                  <button type="button" class="btn btn-primary">Start</button>
+                </div>
+                <div class="stack-banner stack-banner-compact" data-testid="stack-banner-running" data-state="running" style="margin-top:8px">
+                  <span class="status-dot on"></span>
+                  <span class="stack-banner-text">Running · Nginx · MariaDB</span>
+                </div>
+                <article class="site-tile" data-testid="site-tile" style="margin-top:12px;display:none" aria-hidden="true">
+                  <div class="site-tile-actions">
+                    <button type="button" class="btn btn-install">Open</button>
+                    <button type="button" class="btn btn-install">Folder</button>
+                    <button type="button" class="btn btn-install">Terminal</button>
+                    <button type="button" class="btn btn-install">Database</button>
+                    <button type="button" class="btn btn-install">Logs</button>
+                  </div>
+                </article>
               </div>
-              <div class="site-tile-env">
-                <label class="site-tile-php"><span class="muted">PHP</span><select class="native"><option>8.4</option></select></label>
-                <span class="chip">Nginx</span>
-                <button type="button" class="chip chip-toggle on">Xdebug</button>
-                <span class="site-tile-https"><span class="muted">HTTPS</span><button type="button" class="toggle on"></button></span>
-              </div>
-              <div class="site-tile-actions">
-                <button type="button" class="btn btn-install">Open</button>
-                <button type="button" class="btn btn-install">Folder</button>
-                <button type="button" class="btn btn-install">Terminal</button>
-                <button type="button" class="btn btn-install">Database</button>
-                <button type="button" class="btn btn-install">Logs</button>
-              </div>
-            </article>
+            </div>
           </div>
-        </div>
-      </main>
+        </main>
+      </div>
     </div>
   </body>
 </html>
