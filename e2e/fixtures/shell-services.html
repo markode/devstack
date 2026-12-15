@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>DevStack Services v0.4 fixture</title>
+    <link rel="stylesheet" href="/src/styles.css" />
+  </head>
+  <body>
+    <div class="app-shell platform-windows" data-platform="windows" data-testid="app-shell">
+      <header class="content-header platform-windows" data-testid="page-header">
+        <div class="content-title">DevStack</div>
+      </header>
+      <div class="app-body">
+        <aside class="nav-rail" data-testid="sidebar">
+          <div class="nav-rail-brand"><div class="nav-rail-logo"></div><div class="nav-rail-name">DevStack</div></div>
+          <nav class="nav-rail-nav">
+            <button type="button" class="nav-rail-item" data-nav="sites">Sites</button>
+            <button type="button" class="nav-rail-item on" data-nav="services">Services</button>
+            <button type="button" class="nav-rail-item" data-nav="mail">Mailpit</button>
+            <button type="button" class="nav-rail-item" data-nav="settings">Settings</button>
+          </nav>
+          <div class="nav-rail-sp"></div>
+          <div class="nav-rail-ver">v0.4.0</div>
+        </aside>
+        <main class="content">
+          <div class="content-body">
+            <div class="svc-hub" data-testid="services-hub">
+              <div class="svc-hub-head">
+                <div>
+                  <h1 class="svc-hub-title">Services &amp; Runtimes</h1>
+                  <p class="svc-hub-sub">All runtimes live inside DevStack and never touch MAMP PRO or WAMP.</p>
+                </div>
+                <button type="button" class="btn">Open DevStack folder</button>
+              </div>
+              <div class="svc-hub-list">
+                <div class="svc-hub-row">
+                  <div class="svc-hub-row-main">
+                    <div class="svc-hub-nm"><div class="svc-hub-ic tone-php">PHP</div><div><div class="svc-hub-t">PHP</div><div class="svc-hub-d">2 of 3 versions installed</div></div></div>
+                    <div class="svc-hub-st g"><span class="dot on"></span>Installed</div>
+                    <div class="svc-hub-sz">~ 38 MB each</div>
+                    <div class="svc-hub-act"><button type="button" class="btn">Install</button></div>
+                  </div>
+                </div>
+                <div class="svc-hub-row">
+                  <div class="svc-hub-row-main">
+                    <div class="svc-hub-nm"><div class="svc-hub-ic c-db">DB</div><div><div class="svc-hub-t">MariaDB 11</div><div class="svc-hub-d">Database</div></div></div>
+                    <div class="svc-hub-st g"><span class="dot on"></span>Installed · Running</div>
+                    <div class="svc-hub-sz">Port 3307</div>
+                    <div class="svc-hub-act"><button type="button" class="btn" disabled>Active</button></div>
+                  </div>
+                </div>
+              </div>
+              <div class="svc-ports">
+                <div class="ic">✓</div>
+                <div><div class="t">Isolated ports</div><div class="d">Ports 80 and 443 are never taken.</div></div>
+                <div class="pt"><span class="ptag">Apache 8080</span><span class="ptag">MariaDB 3307</span></div>
+              </div>
+            </div>
+          </div>
+        </main>
+      </div>
+    </div>
+  </body>
+</html>
