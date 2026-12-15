@@ -12,7 +12,9 @@ on:
 
 jobs:
   macos-smoke:
-    runs-on: macos-latest
+    # Prefer Intel runners while GitHub arm64 (macos-latest) capacity is
+    # regularly failing acquisition after ~15m ("job was not acquired").
+    runs-on: macos-13
     timeout-minutes: 180
     steps:
       - uses: actions/checkout@v4
