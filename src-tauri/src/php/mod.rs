@@ -110,9 +110,111 @@ fn extension_lines(install_dir: &Path) -> String {
         }
         lines
     } else {
-        // static-php-cli / system builds typically bake extensions in.
-        "; Extensions are compiled into this PHP binary (static-php-cli / system).\n".into()
+        // Homebrew-relocated macOS trees ship opcache as a shared zend module
+        // under lib/php/<api>/opcache.so. static-php-cli usually bakes it in.
+        let mut lines = String::from(
+            "; Core extensions are typically compiled into this PHP binary.\n",
+        );
+        if let Some(ext_dir) = unix_extension_dir(install_dir) {
+            let ext_disp = crate::paths_util::conf_path(&ext_dir);
+            lines.push_str(&format!("extension_dir = \"{ext_disp}\"\n"));
+            if let Some(opcache) = find_unix_opcache(&ext_dir) {
+                let p = crate::paths_util::conf_path(&opcache);
+                lines.push_str(&format!("zend_extension=\"{p}\"\n"));
+            }
+            // mysqli is usually built-in on brew PHP; load .so only when present.
+            for name in ["mysqli", "pdo_mysql"] {
+                let so = ext_dir.join(format!("{name}.so"));
+                if so.is_file() {
+                    let p = crate::paths_util::conf_path(&so);
+                    lines.push_str(&format!("extension=\"{p}\"\n"));
+                }
+            }
+        } else if let Some(opcache) = find_unix_opcache(install_dir) {
+            let p = crate::paths_util::conf_path(&opcache);
+            lines.push_str(&format!("zend_extension=\"{p}\"\n"));
+        }
+        lines
     }
+}
+
+fn unix_extension_dir(install_dir: &Path) -> Option<PathBuf> {
+    let lib_php = install_dir.join("lib/php");
+    if !lib_php.is_dir() {
+        return None;
+    }
+    // Prefer numbered API dirs (e.g. 20240924) that actually contain .so files.
+    let mut best: Option<PathBuf> = None;
+    if let Ok(rd) = fs::read_dir(&lib_php) {
+        for ent in rd.flatten() {
+            let p = ent.path();
+            if !p.is_dir() {
+                continue;
+            }
+            let name = ent.file_name();
+            let name = name.to_string_lossy();
+            if !name.chars().all(|c| c.is_ascii_digit()) {
+                continue;
+            }
+            if p.join("opcache.so").is_file() || p.join("mysqli.so").is_file() {
+                best = Some(p);
+                break;
+            }
+            if best.is_none() {
+                best = Some(p);
+            }
+        }
+    }
+    best
+}
+
+fn find_unix_opcache(root: &Path) -> Option<PathBuf> {
+    let direct = [
+        root.join("opcache.so"),
+        root.join("lib/php/opcache.so"),
+    ];
+    for p in direct {
+        if p.is_file() {
+            return Some(p);
+        }
+    }
+    let lib_php = root.join("lib/php");
+    if let Ok(rd) = fs::read_dir(&lib_php) {
+        for ent in rd.flatten() {
+            let p = ent.path().join("opcache.so");
+            if p.is_file() {
+                return Some(p);
+            }
+        }
+    }
+    // Recursive fallback for unusual layouts.
+    find_named_so(root, "opcache.so")
+}
+
+fn find_named_so(root: &Path, name: &str) -> Option<PathBuf> {
+    let mut stack = vec![root.to_path_buf()];
+    while let Some(dir) = stack.pop() {
+        let Ok(rd) = fs::read_dir(&dir) else {
+            continue;
+        };
+        for ent in rd.flatten() {
+            let p = ent.path();
+            if p.is_dir() {
+                // Skip huge / irrelevant trees.
+                let fname = ent.file_name();
+                if matches!(
+                    fname.to_string_lossy().as_ref(),
+                    "include" | "share" | "man" | ".bottle" | "lib-bundled"
+                ) {
+                    continue;
+                }
+                stack.push(p);
+            } else if ent.file_name() == name {
+                return Some(p);
+            }
+        }
+    }
+    None
 }
 
 /// Write a DevStack-managed php.ini suited to huge apps/databases.
@@ -416,8 +518,33 @@ mod tests {
             assert!(!raw.contains("extension_dir = \"ext\""));
             assert!(raw.contains("zend_extension"));
         } else {
-            assert!(raw.contains("compiled into this PHP binary") || raw.contains("static-php"));
+            assert!(
+                raw.contains("compiled into this PHP binary")
+                    || raw.contains("Core extensions")
+                    || raw.contains("zend_extension")
+            );
         }
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn unix_ini_loads_opcache_so_with_absolute_path() {
+        if cfg!(windows) {
+            return;
+        }
+        let dir = std::env::temp_dir().join(format!("devstack-opcache-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let ext = dir.join("lib/php/20240924");
+        fs::create_dir_all(&ext).unwrap();
+        fs::write(ext.join("opcache.so"), b"").unwrap();
+        write_dev_php_ini(&dir, &PhpIniOptions::default()).unwrap();
+        let raw = fs::read_to_string(dir.join("php.ini")).unwrap();
+        let want = crate::paths_util::conf_path(&ext.join("opcache.so"));
+        assert!(
+            raw.contains(&format!("zend_extension=\"{want}\"")),
+            "macOS brew PHP needs absolute zend_extension for opcache.so:\n{raw}"
+        );
+        assert!(raw.contains("opcache.enable = 1"));
         let _ = fs::remove_dir_all(&dir);
     }
 

@@ -67,11 +67,11 @@ impl PhpProvider {
                 .to_string();
 
             let nts = find_nts_x64(entry);
-            let (url, sha) = if let Some((path, sha)) = nts {
-                (Some(format!("{WINDOWS_BASE}{path}")), Some(sha))
-            } else {
-                (None, None)
+            // Skip TS / missing builds — Install would have no URL.
+            let Some((path, sha)) = nts else {
+                continue;
             };
+            let url = Some(format!("{WINDOWS_BASE}{path}"));
 
             out.push(PackageVersion {
                 version: version.clone(),
@@ -81,13 +81,28 @@ impl PhpProvider {
                 } else {
                     format!("{channel} ({version})")
                 },
-                lts: false,
+                lts: matches!(channel.as_str(), "8.4" | "8.3" | "8.1"),
                 download_url: url,
-                sha256: sha,
-                notes: Some("Windows NTS x64".into()),
+                sha256: Some(sha),
+                notes: Some("Windows NTS x64 (mysqli + OPcache)".into()),
             });
         }
-        out.sort_by(|a, b| b.channel.cmp(&a.channel));
+        // Prefer modern channels first (8.5 → 8.1), then anything else.
+        out.sort_by(|a, b| {
+            let rank = |c: &str| -> i32 {
+                match c {
+                    "8.5" => 50,
+                    "8.4" => 40,
+                    "8.3" => 30,
+                    "8.2" => 20,
+                    "8.1" => 10,
+                    _ => 0,
+                }
+            };
+            rank(&b.channel)
+                .cmp(&rank(&a.channel))
+                .then_with(|| cmp_ver(&b.version, &a.version))
+        });
         Ok(out)
     }
 
@@ -214,6 +229,14 @@ impl PhpProvider {
             }
             let Some(url) = url else { continue };
             let fpm_url = url.replace("-cli-", "-fpm-");
+            // Skip cli-only builds — macOS smoke/E2E needs php-fpm beside cli.
+            let fpm_name = fpm_url.rsplit('/').next().unwrap_or("");
+            if !html.contains(fpm_name) {
+                eprintln!(
+                    "[php] skip static-php {version}: companion {fpm_name} not listed"
+                );
+                continue;
+            }
             out.push(PackageVersion {
                 label: format!("{channel} ({version})"),
                 version: version.clone(),
@@ -482,24 +505,19 @@ impl PackageProvider for PhpProvider {
                         }
                     }
                 }
-                // packages-macos-v1 (or DEVSTACK_PHP_MANIFEST_URL) is authoritative
-                // when it lists builds. Merging static-php.dev on top lets a newer
-                // cli-only channel (e.g. 8.5) win over our relocatable brew tree
-                // that ships php-fpm — which breaks macOS managed smoke/E2E.
-                let merged = if !primary.is_empty() {
-                    let mut v = primary;
-                    v.sort_by(|a, b| cmp_ver(&b.version, &a.version));
-                    v
-                } else {
-                    let fallback = match self.list_static_php().await {
-                        Ok(v) => v,
-                        Err(e) => {
-                            eprintln!("[php] static-php discovery failed: {e}");
-                            Vec::new()
-                        }
-                    };
-                    Self::merge_prefer_urls(Vec::new(), fallback)
+                // Prefer packages-macos / custom manifest builds (brew trees with
+                // php-fpm + mysqli). Fill missing channels from static-php.dev so
+                // Settings/Services can offer 8.1–8.5 even before every brew
+                // channel is published. merge_prefer_urls is channel-keyed, so a
+                // newer cli-only static-php build never displaces a brew 8.4.
+                let fallback = match self.list_static_php().await {
+                    Ok(v) => v,
+                    Err(e) => {
+                        eprintln!("[php] static-php discovery failed: {e}");
+                        Vec::new()
+                    }
                 };
+                let merged = Self::merge_prefer_urls(primary, fallback);
                 if merged.is_empty() {
                     return Err(DevStackError::Message(
                         "No PHP downloads available for this platform (packages manifest and static-php.dev both empty)."
