@@ -128,7 +128,7 @@ function AppShell() {
   });
   const [logErrors, setLogErrors] = useState(0);
   const [platform, setPlatform] = useState<AppPlatform>(() => detectPlatform());
-  const [version, setVersion] = useState("0.4.0");
+  const [version, setVersion] = useState("0.4.1");
   const { sites } = useAppData();
   const sitesBusy = sites.refreshing || sites.probing;
 

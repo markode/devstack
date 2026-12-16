@@ -12,9 +12,10 @@ pub const PACKAGES_RELEASE_TAG: &str = "packages-macos-v1";
 pub const DEFAULT_COMBINED_MANIFEST_URL: &str =
     "https://github.com/markode/devstack/releases/download/packages-macos-v1/manifest.json";
 
-/// static-php.dev common builds (cli + fpm). Used when the packages release is
-/// unreachable so the PHP page still shows real download URLs.
-pub const STATIC_PHP_COMMON: &str = "https://dl.static-php.dev/static-php-cli/common/";
+/// static-php.dev **bulk** builds (cli + fpm). The `common` set omits mysqli;
+/// bulk includes mysqli + Zend OPcache. Used to fill PHP channels that the
+/// packages-macos release does not yet publish.
+pub const STATIC_PHP_COMMON: &str = "https://dl.static-php.dev/static-php-cli/bulk/";
 
 /// Channels we always try to offer on macOS/Linux.
 pub const PHP_CHANNELS: &[&str] = &["8.5", "8.4", "8.3", "8.2", "8.1", "8.0", "7.4"];

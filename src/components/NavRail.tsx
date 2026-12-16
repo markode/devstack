@@ -22,7 +22,7 @@ const ITEMS: {
 export function NavRail({
   active,
   onSelect,
-  version = "0.4.0",
+  version = "0.4.1",
   platform = "web",
 }: {
   active: PrimaryNavId;

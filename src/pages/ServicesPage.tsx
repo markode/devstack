@@ -462,7 +462,7 @@ function RuntimeRow({
       className={`svc-hub-row ${expanded ? "expanded" : ""}`}
       data-testid={`runtime-row-${packageId}`}
     >
-      <div className="svc-hub-row-main">
+      <div className="svc-hub-row-main is-runtime">
         <div className="svc-hub-nm">
           <ServiceIcon id={packageId} />
           <div>
@@ -470,16 +470,20 @@ function RuntimeRow({
             <div className="svc-hub-nm-d">{summary}</div>
           </div>
         </div>
-        <div className="svc-hub-chips">
-          {chips.map((c) => (
-            <span
-              key={c.key}
-              className={`svc-hub-chip ${c.installed ? "" : "off"}`}
-            >
-              {c.installed ? `${c.label} · Installed` : c.label}
-              {c.installed ? <IconCheck /> : null}
-            </span>
-          ))}
+        <div className="svc-hub-runtime-body">
+          <div className="svc-hub-chips">
+            {chips.map((c) => (
+              <span
+                key={c.key}
+                className={`svc-hub-chip ${c.installed ? "" : "off"}`}
+              >
+                {c.installed ? `${c.label} · Installed` : c.label}
+                {c.installed ? <IconCheck /> : null}
+              </span>
+            ))}
+          </div>
+        </div>
+        <div className="svc-hub-act">
           <button
             type="button"
             className="btn svc-hub-btn-inst"
@@ -489,8 +493,6 @@ function RuntimeRow({
             Install
           </button>
         </div>
-        <div className="svc-hub-sz" />
-        <div className="svc-hub-act" />
       </div>
       {(pkg.error || localError) && expanded ? (
         <div className="error-banner" style={{ margin: "0 20px 12px" }}>

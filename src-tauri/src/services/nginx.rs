@@ -113,13 +113,16 @@ pub fn render_stack(
     }
 
     let conf = conf_dir.join("nginx.conf");
+    // Always quote path directives — macOS data roots live under
+    // "~/Library/Application Support/…" and unquoted spaces make nginx treat
+    // the remainder as the log level (`invalid log level "Support/…"`).
     let body = format!(
         r#"worker_processes auto;
-error_log {error_log} warn;
-pid {pid};
+error_log "{error_log}" warn;
+pid "{pid}";
 events {{ worker_connections 1024; }}
 http {{
-  include       {mime};
+  include       "{mime}";
   default_type  application/octet-stream;
   # Many .test vhosts + aliases (www.test, api.test, helpers) overflow the
   # default 32/512 hash tables on Windows CI — nginx then exits at startup.
@@ -133,13 +136,13 @@ http {{
   fastcgi_read_timeout 3600s;
   fastcgi_send_timeout 3600s;
   fastcgi_connect_timeout 60s;
-  client_body_temp_path {temp}/client_body;
-  proxy_temp_path {temp}/proxy;
-  fastcgi_temp_path {temp}/fastcgi;
-  uwsgi_temp_path {temp}/uwsgi;
-  scgi_temp_path {temp}/scgi;
-  access_log {access_log};
-  include {sites}/*.conf;
+  client_body_temp_path "{temp}/client_body";
+  proxy_temp_path "{temp}/proxy";
+  fastcgi_temp_path "{temp}/fastcgi";
+  uwsgi_temp_path "{temp}/uwsgi";
+  scgi_temp_path "{temp}/scgi";
+  access_log "{access_log}";
+  include "{sites}/*.conf";
 }}
 "#,
         error_log = crate::paths_util::conf_path(&paths.logs.join("nginx/error.log")),
@@ -376,7 +379,12 @@ fn write_phpmyadmin_conf(
 }
 
 fn fastcgi_pass_value(listen: &str) -> String {
-    listen.to_string()
+    // `unix:/path with spaces/php.sock` must be quoted or nginx sees extra args.
+    if listen.contains(' ') {
+        format!("\"{listen}\"")
+    } else {
+        listen.to_string()
+    }
 }
 
 fn ensure_fastcgi_params(paths: &Paths) -> Result<()> {
@@ -639,6 +647,43 @@ mod tests {
         );
         assert!(body.contains("server_names_hash_max_size 1024;"));
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn render_stack_quotes_paths_with_spaces() {
+        let dir = std::env::temp_dir().join(format!(
+            "devstack Application Support nginx-{}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&dir);
+        let paths = Paths::from_root(dir.clone()).unwrap();
+        let state = AppState::default();
+        let conf = render_stack(&paths, &state, &[]).unwrap();
+        let body = fs::read_to_string(&conf).unwrap();
+        let error_log = crate::paths_util::conf_path(&paths.logs.join("nginx/error.log"));
+        assert!(
+            body.contains(&format!("error_log \"{error_log}\" warn;")),
+            "error_log must be quoted when the data root has spaces:\n{body}"
+        );
+        assert!(
+            body.contains("include \"") && body.contains("/*.conf\";"),
+            "include glob must keep the whole pattern inside quotes:\n{body}"
+        );
+        assert!(
+            !body.contains(&format!("error_log {error_log} warn;")),
+            "unquoted error_log breaks nginx log-level parsing:\n{body}"
+        );
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn fastcgi_pass_quotes_unix_socket_with_spaces() {
+        let quoted = fastcgi_pass_value("unix:/tmp/Application Support/devstack/php/php-8.4.sock");
+        assert_eq!(
+            quoted,
+            "\"unix:/tmp/Application Support/devstack/php/php-8.4.sock\""
+        );
+        assert_eq!(fastcgi_pass_value("127.0.0.1:9000"), "127.0.0.1:9000");
     }
 
     #[test]

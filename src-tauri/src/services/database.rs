@@ -172,6 +172,19 @@ fn install_db_if_needed(root: &Path, datadir: &Path, conf: &Path) -> Result<()> 
         return Ok(());
     }
     fs::create_dir_all(datadir)?;
+    let mut errors: Vec<String> = Vec::new();
+
+    // Prefer a direct mariadbd/mysqld --bootstrap. Homebrew's
+    // `mariadb-install-db` is a shell script that unquotes `$basedir` /
+    // `$ldata` in several places — it breaks when the package lives under
+    // "Application Support" (spaces). Calling the server binary via argv
+    // avoids that shell quoting bug entirely.
+    match bootstrap_datadir(root, datadir) {
+        Ok(()) if datadir.join("mysql").exists() => return Ok(()),
+        Ok(()) => errors.push("bootstrap finished but mysql/ system tables are missing".into()),
+        Err(e) => errors.push(format!("bootstrap: {e}")),
+    }
+
     // Prefer mariadb-install-db / mysql_install_db (include .exe for Windows).
     if let Some(install) = find_bin(
         root,
@@ -189,6 +202,8 @@ fn install_db_if_needed(root: &Path, datadir: &Path, conf: &Path) -> Result<()> 
         ];
         if !cfg!(windows) {
             args.push("--auth-root-authentication-method=normal".into());
+            // Force the script past hostname lookup failures in CI / sandboxes.
+            args.push("--force".into());
         }
         // Windows mysql_install_db.exe rejects --basedir= as an unknown variable.
         let args: Vec<String> = if cfg!(windows) {
@@ -200,13 +215,21 @@ fn install_db_if_needed(root: &Path, datadir: &Path, conf: &Path) -> Result<()> 
             .args(&args)
             .current_dir(root)
             .output();
-        if let Ok(o) = &out {
-            if !o.status.success() {
-                eprintln!(
-                    "mariadb-install-db: {}",
-                    String::from_utf8_lossy(&o.stderr)
+        match &out {
+            Ok(o) if o.status.success() && datadir.join("mysql").exists() => return Ok(()),
+            Ok(o) => {
+                let err = String::from_utf8_lossy(&o.stderr);
+                let out = String::from_utf8_lossy(&o.stdout);
+                let msg = format!(
+                    "mariadb-install-db exit={:?}: {}{}",
+                    o.status.code(),
+                    err.trim(),
+                    out.trim()
                 );
+                eprintln!("{msg}");
+                errors.push(msg);
             }
+            Err(e) => errors.push(format!("mariadb-install-db spawn: {e}")),
         }
         if datadir.join("mysql").exists() {
             return Ok(());
@@ -228,17 +251,131 @@ fn install_db_if_needed(root: &Path, datadir: &Path, conf: &Path) -> Result<()> 
             .current_dir(root)
             .output()
             .map_err(|e| DevStackError::Message(format!("initialize-insecure failed: {e}")))?;
+        if out.status.success() && datadir.join("mysql").exists() {
+            return Ok(());
+        }
         if !out.status.success() && !datadir.join("mysql").exists() {
-            return Err(DevStackError::Message(format!(
-                "mysqld --initialize-insecure failed: {}",
+            errors.push(format!(
+                "mysqld --initialize-insecure: {}",
                 String::from_utf8_lossy(&out.stderr)
-            )));
+            ));
         }
     }
     if !datadir.join("mysql").exists() {
-        return Err(DevStackError::Message(
-            "failed to initialize database datadir (install-db / initialize-insecure)".into(),
-        ));
+        let detail = if errors.is_empty() {
+            "no install-db / bootstrap tool succeeded".into()
+        } else {
+            errors.join(" | ")
+        };
+        return Err(DevStackError::Message(format!(
+            "failed to initialize database datadir (install-db / initialize-insecure): {detail}"
+        )));
+    }
+    Ok(())
+}
+
+/// Feed MariaDB/MySQL system-table SQL into `mariadbd`/`mysqld --bootstrap`.
+///
+/// Avoids the Homebrew `mariadb-install-db` shell script, which breaks when
+/// `--basedir` / `--datadir` contain spaces (unquoted expansions).
+fn bootstrap_datadir(root: &Path, datadir: &Path) -> Result<()> {
+    let server = server_bin(root)?;
+    let share = [
+        root.join("share/mysql"),
+        root.join("share/mariadb"),
+        root.join("share"),
+    ]
+    .into_iter()
+    .find(|p| p.is_dir())
+    .ok_or_else(|| {
+        DevStackError::Message(format!(
+            "MariaDB share/mysql missing under {}",
+            root.display()
+        ))
+    })?;
+
+    // Mirror mariadb-install-db's cat_sql() order + empty-password root
+    // (`--auth-root-authentication-method=normal` → @auth_root_socket=NULL).
+    let sql_files = [
+        "mariadb_system_tables.sql",
+        "mariadb_performance_tables.sql",
+        "mariadb_system_tables_data.sql",
+        "fill_help_tables.sql",
+        "maria_add_gis_sp_bootstrap.sql",
+        "mariadb_sys_schema.sql",
+        // MySQL naming fallbacks
+        "mysql_system_tables.sql",
+        "mysql_system_tables_data.sql",
+        "mysql_sys_schema.sql",
+    ];
+    let mut sql = String::from(
+        "create database if not exists mysql;\nuse mysql;\nSET @auth_root_socket=NULL;\n",
+    );
+    let mut found = 0usize;
+    for name in sql_files {
+        let path = share.join(name);
+        if path.is_file() {
+            sql.push_str(&fs::read_to_string(&path).map_err(|e| {
+                DevStackError::Message(format!("read {}: {e}", path.display()))
+            })?);
+            sql.push('\n');
+            found += 1;
+        }
+    }
+    if found == 0 {
+        return Err(DevStackError::Message(format!(
+            "no bootstrap SQL under {}",
+            share.display()
+        )));
+    }
+
+    let lang = [
+        share.join("english"),
+        root.join("share/english"),
+        root.join("share/mysql/english"),
+    ]
+    .into_iter()
+    .find(|p| p.join("errmsg.sys").is_file());
+
+    let mut cmd = crate::services::process::command(&server);
+    cmd.current_dir(root)
+        .arg(format!("--basedir={}", root.display()))
+        .arg(format!("--datadir={}", datadir.display()))
+        .arg("--bootstrap")
+        .arg("--log-warnings=0")
+        .arg("--enforce-storage-engine=")
+        .arg("--silent-startup");
+    if let Some(lang_dir) = lang {
+        if let Some(parent) = lang_dir.parent() {
+            cmd.arg(format!("--lc-messages-dir={}", parent.display()));
+        }
+    }
+    cmd.stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped());
+
+    let mut child = cmd
+        .spawn()
+        .map_err(|e| DevStackError::Message(format!("spawn bootstrap: {e}")))?;
+    if let Some(mut stdin) = child.stdin.take() {
+        use std::io::Write;
+        stdin
+            .write_all(sql.as_bytes())
+            .map_err(|e| DevStackError::Message(format!("bootstrap stdin: {e}")))?;
+    }
+    let out = child
+        .wait_with_output()
+        .map_err(|e| DevStackError::Message(format!("bootstrap wait: {e}")))?;
+    if !out.status.success() && !datadir.join("mysql").exists() {
+        return Err(DevStackError::Message(format!(
+            "{} --bootstrap failed: {}{}",
+            server.display(),
+            String::from_utf8_lossy(&out.stderr).trim(),
+            String::from_utf8_lossy(&out.stdout).trim()
+        )));
+    }
+    if datadir.join("mysql").exists() {
+        let _ = fs::write(datadir.join("mariadb_upgrade_info"), "devstack-bootstrap\n");
     }
     Ok(())
 }

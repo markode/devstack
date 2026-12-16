@@ -525,7 +525,10 @@ export function SitesPage({
 
   if (showAddSite) {
     return (
-      <div className="sites-workspace" data-testid="sites-workspace" style={{ flexDirection: "column" }}>
+      <div
+        className="sites-workspace sites-workspace-wizard"
+        data-testid="sites-workspace"
+      >
         <AddSiteModal
           variant="page"
           phpInstalled={phpInstalled}
@@ -544,7 +547,7 @@ export function SitesPage({
           }}
         />
         {progress ? <ProgressToast progress={progress} /> : null}
-        {error ? <div className="error-banner">{error}</div> : null}
+        {/* Stack/start errors stay on the Sites list view — never cover the wizard. */}
         {sharedModals}
       </div>
     );

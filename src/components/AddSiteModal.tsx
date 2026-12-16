@@ -568,6 +568,7 @@ export function AddSiteModal({
     const setupActive = Boolean(pick);
     return (
       <div className="add-site-wizard" data-testid="add-site-modal">
+        <div className="add-site-wizard-body">
         <div className="add-site-wizard-head">
           <button
             type="button"
@@ -698,69 +699,69 @@ export function AddSiteModal({
           </label>
         </div>
 
-        <label className="field">
-          Site Name
-          <input
-            value={name}
-            disabled={job.busy}
-            data-testid="add-site-name"
-            onChange={(e) => setName(e.target.value)}
-          />
-        </label>
-
-        <label className="field">
-          Domain
-          <div
-            className="sites-search"
-            style={{ marginBottom: 0, height: 38, color: "inherit" }}
-            data-testid="add-site-domain-preview"
-          >
-            <IconGlobe />
-            <span style={{ flex: 1, fontSize: 13.5 }}>{domainPreview}</span>
-            {https ? (
-              <span className="badge-https">
-                <IconLock /> HTTPS
-              </span>
-            ) : null}
-          </div>
-        </label>
-
-        <label className="field">
-          Site Folder
-          {customize || kind === "park" ? (
-            <div style={{ display: "flex", gap: 8 }}>
+        <div className="add-site-form">
+          <div className="add-site-form-grid">
+            <label className="add-site-field" htmlFor="add-site-name">
+              <span className="add-site-label">Site Name</span>
               <input
-                style={{ flex: 1 }}
-                value={path}
+                id="add-site-name"
+                value={name}
                 disabled={job.busy}
-                data-testid="add-site-path"
-                onChange={(e) => setPath(e.target.value)}
+                data-testid="add-site-name"
+                onChange={(e) => setName(e.target.value)}
               />
-              <button
-                type="button"
-                className="btn btn-install"
-                disabled={job.busy}
-                title="Browse for a folder"
-                onClick={() => void pickFolder()}
+            </label>
+
+            <div className="add-site-field">
+              <span className="add-site-label">Domain</span>
+              <div
+                className="add-site-preview"
+                data-testid="add-site-domain-preview"
               >
-                Browse
-              </button>
+                <IconGlobe />
+                <span className="add-site-preview-text">{domainPreview}</span>
+                {https ? (
+                  <span className="badge-https">
+                    <IconLock /> HTTPS
+                  </span>
+                ) : null}
+              </div>
             </div>
-          ) : (
-            <div
-              className="sites-search"
-              style={{ marginBottom: 0, height: 38, color: "inherit" }}
-              data-testid="add-site-path"
-            >
-              <IconFolder />
-              <span style={{ flex: 1, fontSize: 13.5 }}>{path}</span>
-            </div>
-          )}
-          <span className="hint">
-            DevStack keeps every site in its own folder. Folders of MAMP PRO and
-            WAMP are never used.
-          </span>
-        </label>
+          </div>
+
+          <label className="add-site-field" htmlFor="add-site-path">
+            <span className="add-site-label">Site Folder</span>
+            {customize || kind === "park" ? (
+              <div className="add-site-path-row">
+                <input
+                  id="add-site-path"
+                  value={path}
+                  disabled={job.busy}
+                  data-testid="add-site-path"
+                  onChange={(e) => setPath(e.target.value)}
+                />
+                <button
+                  type="button"
+                  className="btn btn-install"
+                  disabled={job.busy}
+                  title="Browse for a folder"
+                  onClick={() => void pickFolder()}
+                >
+                  Browse
+                </button>
+              </div>
+            ) : (
+              <div className="add-site-preview" data-testid="add-site-path">
+                <IconFolder />
+                <span className="add-site-preview-text">{path}</span>
+              </div>
+            )}
+            <span className="hint">
+              DevStack keeps every site in its own folder. Folders of MAMP PRO
+              and WAMP are never used.
+            </span>
+          </label>
+        </div>
 
         {customize ? runtimeFields : (
           // Keep selects mounted (hidden) so tests / recommended badges still work
@@ -769,6 +770,7 @@ export function AddSiteModal({
         )}
 
         {progressLog}
+        </div>
 
         <div className="wizard-foot">
           <div className="wizard-foot-note">

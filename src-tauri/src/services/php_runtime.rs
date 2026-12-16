@@ -9,7 +9,7 @@ use std::sync::{Mutex, OnceLock};
 use crate::config::{find_installed, AppState, Paths};
 use crate::error::{DevStackError, Result};
 use crate::services::process::{
-    find_bin, is_running, read_pid, run_capture, spawn_logged, stop_pid, write_pid,
+    find_bin, is_running, read_pid, run_capture, stop_pid, write_pid,
 };
 
 fn supervisor_stops() -> &'static Mutex<HashSet<String>> {
@@ -191,8 +191,11 @@ pub fn fpm_listen_addr(paths: &Paths, version: &str) -> String {
 
 pub fn fpm_listen_addr_with_base(paths: &Paths, version: &str, base: u16) -> String {
     let sock = paths.php.join(format!("php-{version}.sock"));
-    if cfg!(windows) {
-        // TCP on Windows for php-cgi / fpm
+    let sock_has_space = sock.to_string_lossy().contains(' ');
+    if cfg!(windows) || sock_has_space {
+        // TCP on Windows, and on Unix when the data root contains spaces.
+        // Apache `proxy:unix:/path with spaces|fcgi://…` treats the space as
+        // the end of the socket path ("Primary script unknown").
         let port = base.saturating_add(version_port_offset(version));
         format!("127.0.0.1:{port}")
     } else {
@@ -222,22 +225,31 @@ pub fn ensure_fpm_pool(paths: &Paths, runtime: &PhpRuntime) -> Result<PathBuf> {
         let _ = fs::create_dir_all(parent);
     }
 
+    // Quote paths — data roots under "Application Support" contain spaces.
     let conf_body = format!(
-        "[global]\npid = {pid}\nerror_log = {err}\ninclude = {pool}\n",
-        pid = paths.pid_file(&format!("php-fpm-{}", runtime.version)).display(),
-        err = paths.logs.join(format!("php-fpm-{}.log", runtime.version)).display(),
-        pool = pool.display()
+        "[global]\npid = \"{pid}\"\nerror_log = \"{err}\"\ninclude = \"{pool}\"\n",
+        pid = crate::paths_util::conf_path(&paths.pid_file(&format!("php-fpm-{}", runtime.version))),
+        err = crate::paths_util::conf_path(&paths.logs.join(format!("php-fpm-{}.log", runtime.version))),
+        pool = crate::paths_util::conf_path(&pool),
     );
     fs::write(&conf, conf_body)?;
 
+    let unix_listen = !listen.contains(':');
+    let owner_lines = if unix_listen {
+        format!(
+            "listen.owner = {}\nlisten.group = {}\n",
+            current_user(),
+            current_group()
+        )
+    } else {
+        String::new()
+    };
     let pool_body = format!(
         r#"[www]
 user = {user}
 group = {group}
-listen = {listen}
-listen.owner = {user}
-listen.group = {group}
-pm = dynamic
+listen = "{listen}"
+{owner_lines}pm = dynamic
 pm.max_children = 20
 pm.start_servers = 2
 pm.min_spare_servers = 1
@@ -253,6 +265,7 @@ php_admin_value[max_input_time] = -1
         user = current_user(),
         group = current_group(),
         listen = listen,
+        owner_lines = owner_lines,
     );
     fs::write(&pool, pool_body)?;
     Ok(conf)
@@ -402,7 +415,7 @@ fn ensure_php_running(
     let pid = if cfg!(windows) {
         start_php_cgi_workers(paths, state, runtime)?
     } else {
-        start_php_fpm(paths, runtime)?
+        start_php_fpm(paths, state, runtime)?
     };
     Ok(Some(pid))
 }
@@ -419,7 +432,7 @@ fn php_listen_ready(runtime: &PhpRuntime) -> bool {
         .unwrap_or(false)
 }
 
-fn start_php_fpm(paths: &Paths, runtime: &PhpRuntime) -> Result<u32> {
+fn start_php_fpm(paths: &Paths, state: &AppState, runtime: &PhpRuntime) -> Result<u32> {
     let fpm = runtime
         .fpm_bin
         .as_ref()
@@ -427,6 +440,14 @@ fn start_php_fpm(paths: &Paths, runtime: &PhpRuntime) -> Result<u32> {
     let conf = ensure_fpm_pool(paths, runtime)?;
     let log_out = paths.logs.join(format!("php-fpm-{}-stdout.log", runtime.version));
     let log_err = paths.logs.join(format!("php-fpm-{}-stderr.log", runtime.version));
+
+    // Ensure DevStack-managed php.ini exists (opcache zend_extension, etc.).
+    let mut opts = crate::php::PhpIniOptions::default().with_dump_helper(paths);
+    if let Some(settings) = state.php_extensions.get(&runtime.version) {
+        opts.xdebug = settings.xdebug;
+    }
+    crate::php::write_dev_php_ini(&runtime.root, &opts)?;
+    let ini = crate::packages::php::php_ini_path(&runtime.root);
 
     // Stop any stale pid file process
     let pid_file = paths.pid_file(&format!("php-fpm-{}", runtime.version));
@@ -438,9 +459,34 @@ fn start_php_fpm(paths: &Paths, runtime: &PhpRuntime) -> Result<u32> {
         let _ = fs::remove_file(sock);
     }
 
-    let args = ["-y", &conf.to_string_lossy(), "--nodaemonize"];
-    let args_ref: Vec<&str> = args.iter().map(|s| s.as_ref()).collect();
-    let child = spawn_logged(fpm, &args_ref, None, &log_out, &log_err)?;
+    // Pass -c + PHPRC so php-fpm loads DevStack's php.ini (without this,
+    // Homebrew-relocated builds report "Loaded Configuration File: (none)"
+    // and never enable opcache).
+    let conf_s = conf.to_string_lossy().to_string();
+    let ini_s = ini.to_string_lossy().to_string();
+    let args: Vec<&str> = if ini.exists() {
+        vec!["-y", conf_s.as_str(), "-c", ini_s.as_str(), "--nodaemonize"]
+    } else {
+        vec!["-y", conf_s.as_str(), "--nodaemonize"]
+    };
+    let phprc = ini
+        .parent()
+        .map(|p| p.as_os_str())
+        .unwrap_or_else(|| std::ffi::OsStr::new(""));
+    let envs: Vec<(&str, &std::ffi::OsStr)> = if ini.exists() {
+        vec![("PHPRC", phprc)]
+    } else {
+        Vec::new()
+    };
+    let child = crate::services::process::spawn_logged_env(
+        fpm,
+        &args,
+        Some(&runtime.root),
+        &log_out,
+        &log_err,
+        &envs,
+        true,
+    )?;
     let pid = child.id();
     std::mem::forget(child);
     write_pid(&pid_file, pid)?;

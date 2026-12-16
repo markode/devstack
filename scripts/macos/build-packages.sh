@@ -372,18 +372,29 @@ assert_no_brew_deps() {
   esac
 }
 
-# ---------- PHP via relocated Homebrew php@8.4 (includes mysqli + php-fpm) ----------
+# ---------- PHP via relocated Homebrew php@N (includes mysqli + php-fpm + opcache.so) ----------
 # static-php-cli is flaky on GHA (403 mirrors / pkg-config). Brew cellar + recursive
 # dylib bundling is the reliable path for one-click installs without Homebrew on the user Mac.
-build_php() {
+# Build every channel in PHP_FORMULAS (default 8.1–8.5) so Settings/Services can install them.
+PHP_FORMULAS="${PHP_FORMULAS:-php@8.5 php@8.4 php@8.3 php@8.2 php@8.1}"
+
+build_one_php() {
+  local formula="$1"
   if ! command -v brew >/dev/null 2>&1; then
     echo "brew required to build PHP package" >&2
     return 1
   fi
-  local formula="php@8.4"
-  brew install "$formula" || { formula="php"; brew install "$formula"; }
+  echo "---- brew install $formula ----"
+  if ! brew install "$formula"; then
+    echo "WARN: brew install $formula failed — skipping" >&2
+    return 1
+  fi
   local prefix
-  prefix="$(brew --prefix "$formula")"
+  prefix="$(brew --prefix "$formula" 2>/dev/null || true)"
+  if [[ -z "$prefix" || ! -x "$prefix/bin/php" ]]; then
+    echo "WARN: $formula prefix missing php — skipping" >&2
+    return 1
+  fi
   # Prove the source formula has mysqli before we relocate.
   local brew_modules
   brew_modules="$("$prefix/bin/php" -m 2>/dev/null || true)"
@@ -392,7 +403,7 @@ build_php() {
     "$prefix/bin/php" -m >&2 || true
     return 1
   fi
-  local stage="$OUT/staging/php-brew-prefix"
+  local stage="$OUT/staging/php-${formula//[@\/]/-}-prefix"
   relocate_prefix "$prefix" "$stage"
   mkdir -p "$stage/bin" "$stage/sbin"
   if [[ ! -x "$stage/bin/php" ]]; then
@@ -408,7 +419,8 @@ build_php() {
       chmod 755 "$stage/sbin/php-fpm"
     fi
   fi
-  [[ -x "$stage/bin/php" ]] || { echo "php binary missing after brew relocate" >&2; return 1; }
+  [[ -x "$stage/bin/php" ]] || { echo "php binary missing after brew relocate ($formula)" >&2; return 1; }
+  [[ -x "$stage/sbin/php-fpm" ]] || { echo "php-fpm missing after brew relocate ($formula)" >&2; return 1; }
   # Relocated binary must actually run and expose mysqli.
   # Avoid `php -m | grep` under pipefail: php can exit non-zero on harmless
   # ini notices while still printing a full module list (false FAIL).
@@ -420,12 +432,36 @@ build_php() {
     "$stage/bin/php" -m >&2 || true
     return 1
   fi
-  PHP_VERSION="$("$stage/bin/php" -r 'echo PHP_VERSION;' 2>/dev/null || true)"
-  [[ -n "$PHP_VERSION" ]] || PHP_VERSION="$("$stage/bin/php" -r 'echo PHP_VERSION;')"
+  # OPcache must be loadable as a shared zend module (DevStack writes absolute zend_extension=).
+  if ! find "$stage/lib/php" -name opcache.so 2>/dev/null | grep -q .; then
+    echo "WARN: $formula has no opcache.so under lib/php — check brew bottle" >&2
+  fi
+  local ver
+  ver="$("$stage/bin/php" -r 'echo PHP_VERSION;' 2>/dev/null || true)"
+  [[ -n "$ver" ]] || ver="$("$stage/bin/php" -r 'echo PHP_VERSION;')"
   assert_no_brew_deps "$stage/bin/php" || {
-    echo "warning: php still has brew dylib refs after relocate" >&2
+    echo "warning: php still has brew dylib refs after relocate ($formula)" >&2
   }
-  pack_dir "php-${PHP_VERSION}" "$stage"
+  pack_dir "php-${ver}" "$stage"
+}
+
+build_php() {
+  local ok=0
+  local formula
+  for formula in $PHP_FORMULAS; do
+    if build_one_php "$formula"; then
+      ok=$((ok + 1))
+    else
+      echo "WARN: failed to pack $formula" >&2
+    fi
+  done
+  # Last-resort: unversioned `php` formula if nothing else worked.
+  if [[ "$ok" -eq 0 ]]; then
+    build_one_php "php" || return 1
+    ok=1
+  fi
+  echo "packed $ok PHP version(s)"
+  [[ "$ok" -gt 0 ]]
 }
 
 # ---------- Real MariaDB (brew formula relocated — not MySQL) ----------
@@ -463,6 +499,17 @@ build_mariadb() {
       cp -a "$prefix/bin/$b" "$stage/bin/" 2>/dev/null || true
     fi
   done
+  # Homebrew's mariadb-install-db hardcodes basedir=/opt/homebrew/Cellar/...
+  # Rewrite the default basedir to relative "." so a missing --basedir still
+  # resolves against the relocated tree (DevStack also bootstraps without the
+  # script when the data root contains spaces).
+  if [[ -f "$stage/scripts/mariadb-install-db" ]]; then
+    sed -i.bak \
+      -e 's|^basedir=".*"|basedir=""|' \
+      -e 's|^ldata=".*"|ldata="./data"|' \
+      "$stage/scripts/mariadb-install-db" || true
+    rm -f "$stage/scripts/mariadb-install-db.bak"
+  fi
   pack_dir "mariadb-${ver}" "$stage"
 }
 

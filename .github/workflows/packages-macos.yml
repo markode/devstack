@@ -29,7 +29,7 @@ jobs:
           - os: macos-latest
             arch: aarch64
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 150
+    timeout-minutes: 180
     steps:
       - uses: actions/checkout@v4
 
@@ -45,6 +45,9 @@ jobs:
       - name: Build packages
         env:
           OUT: ${{ runner.temp }}/macos-packages
+          # Ship PHP 8.1–8.5 brew trees (mysqli + php-fpm + opcache.so) so the
+          # app can install more than a single channel from packages-macos-v1.
+          PHP_FORMULAS: php@8.5 php@8.4 php@8.3 php@8.2 php@8.1
         run: |
           set -euo pipefail
           chmod +x scripts/macos/build-packages.sh

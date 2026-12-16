@@ -169,6 +169,9 @@ impl MariaDbProvider {
                     if fos.eq_ignore_ascii_case("Linux")
                         && name.ends_with(".tar.gz")
                         && !name.contains("debug")
+                        && !name.contains("plugin")
+                        && name.starts_with("mariadb-")
+                        && !name.contains("connector")
                         && fcpu.contains(arch) =>
                 {
                     score += 40;

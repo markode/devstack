@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>DevStack Services v0.4 fixture</title>
+    <title>DevStack Services v0.4.1 fixture</title>
     <link rel="stylesheet" href="/src/styles.css" />
   </head>
   <body>
@@ -21,7 +21,7 @@
             <button type="button" class="nav-rail-item" data-nav="settings">Settings</button>
           </nav>
           <div class="nav-rail-sp"></div>
-          <div class="nav-rail-ver">v0.4.0</div>
+          <div class="nav-rail-ver">v0.4.1</div>
         </aside>
         <main class="content">
           <div class="content-body">
@@ -31,30 +31,116 @@
                   <h1 class="svc-hub-title">Services &amp; Runtimes</h1>
                   <p class="svc-hub-sub">All runtimes live inside DevStack and never touch MAMP PRO or WAMP.</p>
                 </div>
-                <button type="button" class="btn">Open DevStack folder</button>
+                <button type="button" class="btn svc-hub-folder-btn">Open DevStack folder</button>
               </div>
-              <div class="svc-hub-list">
-                <div class="svc-hub-row">
-                  <div class="svc-hub-row-main">
-                    <div class="svc-hub-nm"><div class="svc-hub-ic tone-php">PHP</div><div><div class="svc-hub-t">PHP</div><div class="svc-hub-d">2 of 3 versions installed</div></div></div>
-                    <div class="svc-hub-st g"><span class="dot on"></span>Installed</div>
-                    <div class="svc-hub-sz">~ 38 MB each</div>
-                    <div class="svc-hub-act"><button type="button" class="btn">Install</button></div>
+              <div class="svc-hub-list" data-testid="services-list">
+                <div class="svc-hub-row" data-testid="runtime-row-php">
+                  <div class="svc-hub-row-main is-runtime">
+                    <div class="svc-hub-nm">
+                      <div class="svc-hub-ic tone-php">PHP</div>
+                      <div>
+                        <div class="svc-hub-nm-t">PHP</div>
+                        <div class="svc-hub-nm-d">1 of 5 versions installed</div>
+                      </div>
+                    </div>
+                    <div class="svc-hub-runtime-body">
+                      <div class="svc-hub-chips">
+                        <span class="svc-hub-chip">PHP 8.4 · Installed</span>
+                        <span class="svc-hub-chip off">PHP 8.5</span>
+                        <span class="svc-hub-chip off">PHP 8.3</span>
+                        <span class="svc-hub-chip off">PHP 8.2</span>
+                      </div>
+                    </div>
+                    <div class="svc-hub-act">
+                      <button type="button" class="btn svc-hub-btn-inst">Install</button>
+                    </div>
+                  </div>
+                </div>
+                <div class="svc-hub-row" data-testid="runtime-row-node">
+                  <div class="svc-hub-row-main is-runtime">
+                    <div class="svc-hub-nm">
+                      <div class="svc-hub-ic tone-node">JS</div>
+                      <div>
+                        <div class="svc-hub-nm-t">Node.js</div>
+                        <div class="svc-hub-nm-d">0 of 12 versions installed</div>
+                      </div>
+                    </div>
+                    <div class="svc-hub-runtime-body">
+                      <div class="svc-hub-chips">
+                        <span class="svc-hub-chip off">Node.js 27</span>
+                        <span class="svc-hub-chip off">Node.js 26</span>
+                        <span class="svc-hub-chip off">Node.js 25</span>
+                        <span class="svc-hub-chip off">Node.js 24</span>
+                      </div>
+                    </div>
+                    <div class="svc-hub-act">
+                      <button type="button" class="btn svc-hub-btn-inst">Install</button>
+                    </div>
                   </div>
                 </div>
                 <div class="svc-hub-row">
                   <div class="svc-hub-row-main">
-                    <div class="svc-hub-nm"><div class="svc-hub-ic c-db">DB</div><div><div class="svc-hub-t">MariaDB 11</div><div class="svc-hub-d">Database</div></div></div>
-                    <div class="svc-hub-st g"><span class="dot on"></span>Installed · Running</div>
+                    <div class="svc-hub-nm">
+                      <div class="svc-hub-ic tone-nginx">NX</div>
+                      <div>
+                        <div class="svc-hub-nm-t">Nginx <span class="svc-hub-ver">1.28.0</span></div>
+                        <div class="svc-hub-nm-d">Web server</div>
+                      </div>
+                    </div>
+                    <div class="svc-hub-st m"><span class="dot"></span>Installed · Stopped</div>
+                    <div class="svc-hub-sz">Port 8080 · Port 8443</div>
+                    <div class="svc-hub-act">
+                      <button type="button" class="btn btn-install">Logs</button>
+                      <button type="button" class="btn">Start</button>
+                    </div>
+                  </div>
+                </div>
+                <div class="svc-hub-row">
+                  <div class="svc-hub-row-main">
+                    <div class="svc-hub-nm">
+                      <div class="svc-hub-ic tone-apache">AP</div>
+                      <div>
+                        <div class="svc-hub-nm-t">Apache <span class="svc-hub-ver">2.4</span></div>
+                        <div class="svc-hub-nm-d">Web server</div>
+                      </div>
+                    </div>
+                    <div class="svc-hub-st m"><span class="dot"></span>Installed · Stopped</div>
+                    <div class="svc-hub-sz">Port 8088 · Port 8444</div>
+                    <div class="svc-hub-act">
+                      <button type="button" class="btn btn-install">Logs</button>
+                      <button type="button" class="btn">Start</button>
+                    </div>
+                  </div>
+                </div>
+                <div class="svc-hub-row">
+                  <div class="svc-hub-row-main">
+                    <div class="svc-hub-nm">
+                      <div class="svc-hub-ic tone-db">DB</div>
+                      <div>
+                        <div class="svc-hub-nm-t">MariaDB <span class="svc-hub-ver">13.0.2</span></div>
+                        <div class="svc-hub-nm-d">Database</div>
+                      </div>
+                    </div>
+                    <div class="svc-hub-st m"><span class="dot"></span>Installed · Stopped</div>
                     <div class="svc-hub-sz">Port 3307</div>
-                    <div class="svc-hub-act"><button type="button" class="btn" disabled>Active</button></div>
+                    <div class="svc-hub-act">
+                      <button type="button" class="btn btn-install">Logs</button>
+                      <button type="button" class="btn">Start</button>
+                    </div>
                   </div>
                 </div>
               </div>
-              <div class="svc-ports">
-                <div class="ic">✓</div>
-                <div><div class="t">Isolated ports</div><div class="d">Ports 80 and 443 are never taken.</div></div>
-                <div class="pt"><span class="ptag">Apache 8080</span><span class="ptag">MariaDB 3307</span></div>
+              <div class="svc-hub-ports" data-testid="isolated-ports">
+                <div class="svc-hub-ports-ic" aria-hidden>✓</div>
+                <div class="svc-hub-ports-copy">
+                  <div class="svc-hub-ports-t">Isolated ports</div>
+                  <div class="svc-hub-ports-d">Ports 80 and 443 are never taken.</div>
+                </div>
+                <div class="svc-hub-ptags">
+                  <span class="svc-hub-ptag">Nginx 8080</span>
+                  <span class="svc-hub-ptag">Apache 8088</span>
+                  <span class="svc-hub-ptag">MariaDB 3307</span>
+                </div>
               </div>
             </div>
           </div>

@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>DevStack Add Site v0.4 fixture</title>
+    <title>DevStack Add Site v0.4.1 fixture</title>
     <link rel="stylesheet" href="/src/styles.css" />
   </head>
   <body>
@@ -20,40 +20,63 @@
             <button type="button" class="nav-rail-item" data-nav="mail">Mailpit</button>
             <button type="button" class="nav-rail-item" data-nav="settings">Settings</button>
           </nav>
+          <div class="nav-rail-sp"></div>
+          <div class="nav-rail-ver">v0.4.1</div>
         </aside>
         <main class="content">
           <div class="content-body content-body-flush">
-            <div class="add-site-wizard" data-testid="add-site-modal">
-              <div class="add-site-wizard-head">
-                <button type="button" class="btn">←</button>
-                <h1>Add New Site</h1>
-              </div>
-              <div class="wizard-steps">
-                <div class="wizard-step done"><span class="n">✓</span>Starter</div>
-                <div class="wizard-step on"><span class="n">2</span>Setup</div>
-              </div>
-              <div class="starter-section-label">Choose a starter</div>
-              <div class="starter-cards">
-                <button type="button" class="starter-card"><span class="mark" style="background:#21759b">W</span>WordPress</button>
-                <button type="button" class="starter-card on"><span class="check">✓</span><span class="mark" style="background:#7c3aed">WC</span>WordPress + WooCommerce</button>
-                <button type="button" class="starter-card"><span class="mark" style="background:#ff2d20">L</span>Laravel</button>
-                <button type="button" class="starter-card"><span class="mark" style="background:#61dafb;color:#111">R</span>React / Vite</button>
-                <button type="button" class="starter-card"><span class="mark" style="background:#64748b">&lt;/&gt;</span>Empty PHP</button>
-              </div>
-              <div class="rec-stack">
-                <strong>Recommended Stack</strong>
-                <span>Apache + PHP 8.3 + MariaDB 11 · HTTPS on moj-sklep.test</span>
-                <span class="sp"></span>
-                <span class="cust">Customize</span>
-              </div>
-              <label class="field">Site Name<input value="moj-sklep" /></label>
-              <label class="field">Domain<input value="moj-sklep.test" readonly /></label>
-              <label class="field">Site Folder<input value="~/devstack_sites/moj-sklep" readonly /></label>
-              <div class="wizard-foot">
-                <div class="wizard-foot-note">Ports are assigned automatically and never use 80 or 443.</div>
-                <div class="wizard-foot-actions">
-                  <button type="button" class="btn">Cancel</button>
-                  <button type="button" class="btn pri">Create Site</button>
+            <div class="sites-workspace sites-workspace-wizard" data-testid="sites-workspace">
+              <div class="add-site-wizard" data-testid="add-site-modal">
+                <div class="add-site-wizard-head">
+                  <button type="button" class="btn btn-install">←</button>
+                  <h1>Add New Site</h1>
+                </div>
+                <div class="wizard-steps">
+                  <div class="wizard-step done"><span class="n">✓</span>Starter</div>
+                  <div class="wizard-step on"><span class="n">2</span>Setup</div>
+                </div>
+                <div class="starter-section-label">Choose a starter</div>
+                <div class="starter-cards">
+                  <button type="button" class="starter-card"><span class="mark" style="background:#21759b">W</span>WordPress</button>
+                  <button type="button" class="starter-card on"><span class="check">✓</span><span class="mark" style="background:#7c3aed">WC</span>WordPress + WooCommerce</button>
+                  <button type="button" class="starter-card"><span class="mark" style="background:#ff2d20">L</span>Laravel</button>
+                  <button type="button" class="starter-card"><span class="mark" style="background:#61dafb;color:#111">R</span>React / Vite</button>
+                  <button type="button" class="starter-card"><span class="mark" style="background:#64748b">&lt;/&gt;</span>Empty PHP</button>
+                </div>
+                <div class="rec-stack">
+                  <strong>Recommended Stack</strong>
+                  <span>Apache + PHP 8.3 + MariaDB 11 · HTTPS on moj-sklep.test</span>
+                  <span class="sp"></span>
+                  <span class="cust">Customize</span>
+                </div>
+                <div class="add-site-form">
+                  <div class="add-site-form-grid">
+                    <label class="add-site-field">
+                      <span class="add-site-label">Site Name</span>
+                      <input value="moj-sklep" data-testid="add-site-name" />
+                    </label>
+                    <div class="add-site-field">
+                      <span class="add-site-label">Domain</span>
+                      <div class="add-site-preview" data-testid="add-site-domain-preview">
+                        <span class="add-site-preview-text">moj-sklep.test</span>
+                        <span class="badge-https">HTTPS</span>
+                      </div>
+                    </div>
+                  </div>
+                  <label class="add-site-field">
+                    <span class="add-site-label">Site Folder</span>
+                    <div class="add-site-preview" data-testid="add-site-path">
+                      <span class="add-site-preview-text">~/devstack_sites/moj-sklep</span>
+                    </div>
+                    <span class="hint">DevStack keeps every site in its own folder. Folders of MAMP PRO and WAMP are never used.</span>
+                  </label>
+                </div>
+                <div class="wizard-foot">
+                  <div class="wizard-foot-note">Ports are assigned automatically and never use 80 or 443.</div>
+                  <div class="wizard-foot-actions">
+                    <button type="button" class="btn">Cancel</button>
+                    <button type="button" class="btn btn-primary">Create Site</button>
+                  </div>
                 </div>
               </div>
             </div>

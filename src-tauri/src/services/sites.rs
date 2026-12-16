@@ -991,6 +991,26 @@ pub fn probe_site_reachability(
         };
     }
 
+    // Legacy / external folders (e.g. ~/Sites) are kept as records but never
+    // deleted. Missing paths must not look like a stack crash — warn instead.
+    if !details.absolute_path.is_dir() {
+        details.site.status = "warning".into();
+        let outside = !details.can_delete_folder;
+        return SiteReachability {
+            state: "warning".into(),
+            message: Some(if outside {
+                "Folder missing (outside DevStack sites root — not deleted)".into()
+            } else {
+                "Site folder missing".into()
+            }),
+            log_excerpt: None,
+            tcp_ok: true,
+            http_ok: false,
+            probed_url,
+            probed_port: port,
+        };
+    }
+
     // Ensure empty docroots have a static index before probing.
     let _ = ensure_site_placeholder(&details.absolute_path);
     let empty_placeholder = is_empty_site_placeholder(&details.absolute_path);
