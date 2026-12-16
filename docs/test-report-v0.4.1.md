@@ -2,12 +2,9 @@
 
 ## Summary
 
-Hotfix after the v0.4.0 Mac mini M4 report. This agent verified on Linux with a
-data root containing a space (`/tmp/Application Support/...`) and launched the
-real Tauri window. macOS arm64 and Windows smoke passed on the first PR commit;
-a follow-up commit adds the spaced-path CI data dir, a second PHP install, and
-the Apache/FPM fixes found during that Linux run. CI for the follow-up is
-expected to re-run after push.
+Hotfix after the v0.4.0 Mac mini M4 report. Verified on Linux with a data root
+containing a space, in the real Tauri window, and in CI on macOS arm64 and
+Windows with a data root named `Application Support`.
 
 ## Root causes
 
@@ -59,15 +56,22 @@ expected to re-run after push.
 
 macOS OPcache wp-admin timing was **not** measured here (no Mac). First macOS CI run on this branch did load `zend opcache` for the then-published PHP 8.4.27 package, with a data dir that had **no** space.
 
-## CI (first commit `34bcc9e`)
+## CI (commit `ce7dddf`)
 
 | Check | Result |
 | --- | --- |
-| macOS smoke (macos-latest, arm64) | success — https://github.com/markode/devstack/actions/runs/49826436422 |
-| Windows HTTPS smoke | success — https://github.com/markode/devstack/actions/runs/49826436919 |
-| packages-macos build | cancelled: runner not acquired (`The job was not acquired by Runner of type hosted`). Publish skipped on the PR. |
+| macOS smoke, arm64 | success — https://github.com/markode/devstack/actions/runs/49851947000 |
+| Windows HTTPS smoke | success — https://github.com/markode/devstack/actions/runs/49851946996 |
+| packages-macos build | cancelled before any step: hosted macOS runner was not acquired. Publish skipped on the PR. |
 
-That macOS smoke used `/Users/runner/work/_temp/devstack-e2e` (no space) and installed only PHP 8.4.27. The follow-up commit points both smoke workflows at `…/Application Support/…` and installs a second PHP version.
+macOS smoke data root: `/Users/runner/work/_temp/Application Support/devstack-e2e`.
+Installed PHP 8.4.27 (mysqli + Zend OPcache) and second PHP 8.5.8 (mysqli + OPcache).
+Stack up with nginx, Apache, and MariaDB. `SMOKE PASS` for `smoke.test`, WordPress
+on Apache `:8444`, and PHP switch `8.4.27` in 613 ms.
+
+Windows smoke data root: `D:\a\_temp/Application Support/devstack-e2e`.
+Installed PHP 8.4.28 and 8.5.13. WordPress auto-login reached wp-admin (HTTP 200).
+`SMOKE PASS` for nginx, Apache WordPress, and the feature matrix.
 
 ## Publishing required (manual, after merge)
 
@@ -98,4 +102,5 @@ Fixture captures from the first commit remain in the same folder.
 - Retest Start on the Mac mini after this build, with `~/Library/Application Support/DevStack`.
 - Measure wp-admin on macOS with OPcache.
 - Republish `packages-macos-v1` (runner acquisition failed on the PR).
-- Confirm CI on the follow-up commit, including the spaced data path.
+- Re-run **packages-macos** when a macOS arm64 runner is available. The PR build never started.
+- macOS wp-admin timing with OPcache was not measured on a Mac in this run. CI did confirm Zend OPcache loaded and WordPress auto-login on Windows reached wp-admin.
