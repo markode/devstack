@@ -56,7 +56,9 @@ Windows with a data root named `Application Support`.
 
 macOS OPcache wp-admin timing was **not** measured here (no Mac). First macOS CI run on this branch did load `zend opcache` for the then-published PHP 8.4.27 package, with a data dir that had **no** space.
 
-## CI (commit `ce7dddf`)
+## CI (PR #37)
+
+### Commit `ce7dddf` (path-with-space smoke)
 
 | Check | Result |
 | --- | --- |
@@ -64,24 +66,56 @@ macOS OPcache wp-admin timing was **not** measured here (no Mac). First macOS CI
 | Windows HTTPS smoke | success — https://github.com/markode/devstack/actions/runs/49851946996 |
 | packages-macos build | cancelled before any step: hosted macOS runner was not acquired. Publish skipped on the PR. |
 
+### Commit `d35b3ab` (pre-merge gate)
+
+| Check | Result |
+| --- | --- |
+| macOS smoke, arm64 | success — https://github.com/markode/devstack/actions/runs/49862537449 |
+| Windows HTTPS smoke | success — https://github.com/markode/devstack/actions/runs/49862537650 |
+
 macOS smoke data root: `/Users/runner/work/_temp/Application Support/devstack-e2e`.
-Installed PHP 8.4.27 (mysqli + Zend OPcache) and second PHP 8.5.8 (mysqli + OPcache).
-Stack up with nginx, Apache, and MariaDB. `SMOKE PASS` for `smoke.test`, WordPress
-on Apache `:8444`, and PHP switch `8.4.27` in 613 ms.
-
 Windows smoke data root: `D:\a\_temp/Application Support/devstack-e2e`.
-Installed PHP 8.4.28 and 8.5.13. WordPress auto-login reached wp-admin (HTTP 200).
-`SMOKE PASS` for nginx, Apache WordPress, and the feature matrix.
 
-## Publishing required (manual, after merge)
+Merged as `6709d45b136aec65f93189815d739b74a907bc93` (PR #37 → `main`).
 
-Do not publish from this agent. After merge, run **packages-macos** and upload to tag `packages-macos-v1`:
+## Tag `v0.4.1` CI + Release
 
-- `php-8.1.*`, `php-8.2.*`, `php-8.3.*`, `php-8.4.*`, and `php-8.5.*` if the brew formula exists, for `macos-aarch64` (and `macos-x86_64` if that runner is available)
-- refreshed `mariadb-*-macos-aarch64.tar.gz` (install-db basedir rewrite)
-- `manifest.json` and `SHA256SUMS`
+| Check | Result |
+| --- | --- |
+| Release | success — https://github.com/markode/devstack/actions/runs/49878318679 |
+| macOS smoke (tag) | success — https://github.com/markode/devstack/actions/runs/49878318613 |
+| Windows HTTPS smoke (tag) | success — https://github.com/markode/devstack/actions/runs/49878318644 |
 
-Until those brew tarballs are published, Settings can still offer 8.1–8.5 from static-php **bulk**. Prefer the brew packages for the relocatable php-fpm + `opcache.so` layout.
+Release: https://github.com/markode/devstack/releases/tag/v0.4.1
+
+Assets:
+
+- `DevStack_0.4.1_aarch64.dmg`
+- `DevStack_0.4.1_x64.dmg`
+- `DevStack_0.4.1_x64-setup.exe`
+- `DevStack_0.4.1_x64_en-US.msi`
+
+(First tag push missed the aarch64 DMG when the macOS runner was held by `packages-macos`; tag was re-pushed after that job finished.)
+
+## `packages-macos-v1` (post-merge)
+
+Publish run: success — https://github.com/markode/devstack/actions/runs/49870217872
+
+Release: https://github.com/markode/devstack/releases/tag/packages-macos-v1
+
+PHP rows in `manifest.json` (macos / aarch64):
+
+| Channel | Version |
+| --- | --- |
+| 8.1 | 8.1.34 |
+| 8.2 | 8.2.36 |
+| 8.3 | 8.3.37 |
+| 8.4 | 8.4.28 |
+| 8.5 | 8.5.13 |
+
+Also refreshed: `mariadb-13.1.2`, `httpd-2.4.72`, `nginx-1.28.0`, `memcached-1.6.47`, `redis-8.12.2`, plus `manifest.json` and `SHA256SUMS`.
+
+Fallback unchanged: if a brew channel is missing, Settings can still install 8.1–8.5 from static-php **bulk** (mysqli + OPcache + php-fpm).
 
 Details: `docs/packages-macos-republish.md`.
 
@@ -100,7 +134,4 @@ Fixture captures from the first commit remain in the same folder.
 ## Still manual
 
 - Retest Start on the Mac mini after this build, with `~/Library/Application Support/DevStack`.
-- Measure wp-admin on macOS with OPcache.
-- Republish `packages-macos-v1` (runner acquisition failed on the PR).
-- Re-run **packages-macos** when a macOS arm64 runner is available. The PR build never started.
-- macOS wp-admin timing with OPcache was not measured on a Mac in this run. CI did confirm Zend OPcache loaded and WordPress auto-login on Windows reached wp-admin.
+- Measure wp-admin on macOS with OPcache (CI confirmed Zend OPcache loaded; Windows smoke reached wp-admin).
