@@ -277,21 +277,40 @@ async fn ensure_stack(ctx: &DevStackCtx, skip_mariadb: bool) -> Result<(), Box<d
                 .unwrap_or_default()
         };
         if already.len() < 2 {
-            let first = already.first().cloned().unwrap_or_default();
-            let alt = pick_version(ctx, "php", |v| {
-                !already.iter().any(|a| a == v || v.starts_with(a) || a.starts_with(v))
-                    && (v.starts_with("8.4")
-                        || v.starts_with("8.3")
-                        || v.starts_with("8.2")
-                        || v.starts_with("8."))
-            })
-            .await
-            .or(pick_version(ctx, "php", |v| v != first).await);
-            if let Ok(ver) = alt {
-                if !already.iter().any(|a| a == &ver) {
-                    println!("Installing second PHP {ver}…");
-                    let _ = install_pkg(ctx, "php", &ver).await;
+            // pick_version() returns the already-installed build, so list the
+            // catalog directly and choose a different channel.
+            let alt = {
+                let state = ctx.state.lock().await;
+                let provider = ctx.registry.get("php")?;
+                let versions = provider.list_versions(&state).await.unwrap_or_default();
+                versions.into_iter().find(|v| {
+                    v.download_url.is_some()
+                        && !already.iter().any(|a| {
+                            let installed_channel =
+                                a.split('.').take(2).collect::<Vec<_>>().join(".");
+                            a == &v.version || installed_channel == v.channel
+                        })
+                        && (v.version.starts_with("8.5")
+                            || v.version.starts_with("8.3")
+                            || v.version.starts_with("8.2")
+                            || v.version.starts_with("8.1")
+                            || v.version.starts_with("8."))
+                })
+            };
+            if let Some(ver) = alt {
+                println!("Installing second PHP {}…", ver.version);
+                if let Err(e) = install_pkg(ctx, "php", &ver.version).await {
+                    if macos_managed_only() {
+                        return Err(format!(
+                            "[php] second managed PHP {} required on macOS: {e}",
+                            ver.version
+                        )
+                        .into());
+                    }
+                    println!("[php] second version install skipped: {e}");
                 }
+            } else {
+                println!("[php] no second catalog version available");
             }
         }
     }
@@ -1006,20 +1025,21 @@ async fn assert_php_mysqli(ctx: &DevStackCtx) -> Result<(), Box<dyn std::error::
         .ok_or_else(|| format!("php binary missing under {}", install.display()))?;
     let modules = devstack_lib::php::list_loaded_modules(&php_bin, &install)?;
     println!("[php] loaded modules: {}", modules.join(", "));
-    if cfg!(windows) {
-        let missing = devstack_lib::php::missing_required_modules(&modules);
-        if !missing.is_empty() {
-            return Err(format!(
-                "php -m missing required modules: {}",
-                missing.join(", ")
-            )
-            .into());
-        }
-        if !modules.iter().any(|m| m == "mysqli") {
-            return Err("php -m does not list mysqli".into());
-        }
-        println!("[php] mysqli OK");
+    let missing = devstack_lib::php::missing_required_modules(&modules);
+    if !missing.is_empty() {
+        return Err(format!(
+            "php -m missing required modules: {}",
+            missing.join(", ")
+        )
+        .into());
     }
+    if !modules.iter().any(|m| m == "mysqli") {
+        return Err("php -m does not list mysqli".into());
+    }
+    if !modules.iter().any(|m| m == "zend opcache" || m == "opcache") {
+        return Err("php -m does not list OPcache".into());
+    }
+    println!("[php] mysqli + OPcache OK");
     Ok(())
 }
 

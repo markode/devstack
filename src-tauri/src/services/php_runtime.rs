@@ -191,8 +191,11 @@ pub fn fpm_listen_addr(paths: &Paths, version: &str) -> String {
 
 pub fn fpm_listen_addr_with_base(paths: &Paths, version: &str, base: u16) -> String {
     let sock = paths.php.join(format!("php-{version}.sock"));
-    if cfg!(windows) {
-        // TCP on Windows for php-cgi / fpm
+    let sock_has_space = sock.to_string_lossy().contains(' ');
+    if cfg!(windows) || sock_has_space {
+        // TCP on Windows, and on Unix when the data root contains spaces.
+        // Apache `proxy:unix:/path with spaces|fcgi://…` treats the space as
+        // the end of the socket path ("Primary script unknown").
         let port = base.saturating_add(version_port_offset(version));
         format!("127.0.0.1:{port}")
     } else {
@@ -231,14 +234,22 @@ pub fn ensure_fpm_pool(paths: &Paths, runtime: &PhpRuntime) -> Result<PathBuf> {
     );
     fs::write(&conf, conf_body)?;
 
+    let unix_listen = !listen.contains(':');
+    let owner_lines = if unix_listen {
+        format!(
+            "listen.owner = {}\nlisten.group = {}\n",
+            current_user(),
+            current_group()
+        )
+    } else {
+        String::new()
+    };
     let pool_body = format!(
         r#"[www]
 user = {user}
 group = {group}
-listen = {listen}
-listen.owner = {user}
-listen.group = {group}
-pm = dynamic
+listen = "{listen}"
+{owner_lines}pm = dynamic
 pm.max_children = 20
 pm.start_servers = 2
 pm.min_spare_servers = 1
@@ -254,6 +265,7 @@ php_admin_value[max_input_time] = -1
         user = current_user(),
         group = current_group(),
         listen = listen,
+        owner_lines = owner_lines,
     );
     fs::write(&pool, pool_body)?;
     Ok(conf)

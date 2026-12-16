@@ -165,7 +165,8 @@ impl PhpProvider {
         Ok(out)
     }
 
-    /// Scrape static-php.dev common builds for cli (+ matching fpm) on this arch.
+    /// Scrape static-php.dev bulk builds for cli (+ matching fpm) on this arch.
+    /// Bulk is required: the common combination ships mysqlnd/pdo_mysql but not mysqli.
     async fn list_static_php(&self) -> Result<Vec<PackageVersion>> {
         let html = self
             .client
@@ -677,6 +678,7 @@ impl PackageProvider for PhpProvider {
         }
 
         write_dev_php_ini(&dest, &PhpIniOptions::default())?;
+        verify_php_runtime(&dest, &meta.version)?;
 
         let record = InstalledRecord {
             version: meta.version.clone(),
@@ -716,6 +718,33 @@ impl PackageProvider for PhpProvider {
     ) -> Result<()> {
         default_uninstall("php", version, paths, state).await
     }
+}
+
+/// Require mysqli + OPcache (and php-fpm on Unix) before marking a version installed.
+fn verify_php_runtime(dest: &Path, version: &str) -> Result<()> {
+    let php = crate::services::process::find_bin(dest, &["php", "php.exe"]).ok_or_else(|| {
+        DevStackError::Message(format!("PHP {version} binary missing after extract"))
+    })?;
+    if !cfg!(windows)
+        && crate::services::process::find_bin(dest, &["php-fpm", "php-fpm.exe"]).is_none()
+    {
+        return Err(DevStackError::Message(format!(
+            "PHP {version} is missing php-fpm — DevStack needs FPM to serve sites"
+        )));
+    }
+    let mods = crate::php::list_loaded_modules(&php, dest)?;
+    let has = |name: &str| mods.iter().any(|m| m == name);
+    if !has("mysqli") {
+        return Err(DevStackError::Message(format!(
+            "PHP {version} loaded but mysqli is missing (need a bulk/static or packages-macos build)"
+        )));
+    }
+    if !has("zend opcache") && !has("opcache") {
+        return Err(DevStackError::Message(format!(
+            "PHP {version} loaded but OPcache is missing"
+        )));
+    }
+    Ok(())
 }
 
 /// Resolve php.ini path inside an installed PHP tree.

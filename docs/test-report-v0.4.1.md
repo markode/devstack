@@ -2,76 +2,100 @@
 
 ## Summary
 
-Hotfix release after Marcins v0.4.0 Mac mini M4 (macOS 26, arm64) report.
-Root causes were confirmed from his logs and package tree; fixes are in this
-branch. Full macOS/Windows stack verification runs in CI after merge packages
-are republished.
+Hotfix after the v0.4.0 Mac mini M4 report. This agent verified on Linux with a
+data root containing a space (`/tmp/Application Support/...`) and launched the
+real Tauri window. macOS arm64 and Windows smoke passed on the first PR commit;
+a follow-up commit adds the spaced-path CI data dir, a second PHP install, and
+the Apache/FPM fixes found during that Linux run. CI for the follow-up is
+expected to re-run after push.
 
 ## Root causes
 
 | Symptom | Cause |
 | --- | --- |
-| `Nginx exited… invalid log level "Support/DevStack/logs/nginx/error.log"` | Main `nginx.conf` wrote `error_log`, `pid`, `include`, and temp paths **unquoted**. Paths under `~/Library/Application Support/…` contain spaces; nginx treated `Support/…` as the log level. Site vhosts already quoted paths. |
-| `failed to initialize database datadir (install-db / initialize-insecure)` + empty `databases/mariadb/data` | Homebrew `mariadb-install-db` is a shell script that **unquotes `$basedir` / `$ldata`** in several places. Package basedir is under `Application Support` → script fails. Fallback `--initialize-insecure` is MySQL-only (MariaDB rejects it). |
-| `Apache failed to start` / sites Error | Cascading from nginx + DB start failure (`last_start_error`), not a separate Apache path bug. Ports 80/443 already remapped correctly. |
-| Only PHP 8.4.27 installable on macOS | `packages-macos-v1` manifest listed a single PHP tarball; `list_versions` refused to merge other channels while the manifest was non-empty. |
-| OPcache off / no php.ini on php-fpm | macOS `start_php_fpm` passed only `-y conf --nodaemonize` (no `-c` / `PHPRC`). Brew PHP ships `opcache.so` separately; generated `php.ini` had `opcache.enable=1` but no `zend_extension=…/opcache.so`. |
-| Cramped Services chips / broken Add Site form | Runtime chips sat in a narrow column; Add Site used global `.field` styles (`label` stayed `display:inline`) so labels and inputs detached. Default window 980×680 was too small. |
+| nginx `invalid log level "Support/…"` | Main `nginx.conf` wrote path directives unquoted. A space in `Application Support` split the `error_log` argument. |
+| MariaDB datadir empty | Homebrew `mariadb-install-db` unquotes `$basedir` / `$ldata`. `--initialize-insecure` is MySQL-only. |
+| Apache / site Error banners | Cascaded from nginx + DB start failure. |
+| Only PHP 8.4 installable | `packages-macos-v1` listed one PHP tarball, and the catalog refused to merge other channels while that manifest was non-empty. |
+| static-php `common` fallback | Those builds ship `mysqlnd` / `pdo_mysql` but **not mysqli**. DevStack now uses static-php **bulk** (mysqli + OPcache) and refuses an install that lacks either. |
+| php-fpm ignored php.ini / OPcache | FPM started without `-c` / `PHPRC`. Brew PHP loads `opcache.so` only via `zend_extension`. |
+| Apache `Primary script unknown` on a spaced docroot | `proxy_fcgi` truncated `SCRIPT_FILENAME` at the space. Unix FPM also used a socket path containing that space, which Apache cannot parse. |
+| Linux MariaDB picked a plugin tarball | `mariadb-plugin-*-linux-systemd-*.tar.gz` scored as a server archive. |
+| Second PHP never installed in smoke | `pick_version()` returns the already-installed build, so the “second version” path installed nothing. |
+| Cramped Services / Add Site / small window | Grid CSS collapsed the runtime row; Add Site labels used inline `.field`; default window was 980×680. |
 
 ## Fixes
 
-1. **nginx** — always quote path directives in the main conf (including `include "…/*.conf"`). Unit test with a data root containing spaces.
-2. **MariaDB** — bootstrap via `mariadbd --bootstrap` + share SQL (no shell script). Keep install-db / initialize-insecure as fallbacks with clearer errors. Packaging rewrites hardcoded Cellar `basedir` in the script.
-3. **PHP-FPM** — write managed `php.ini`, pass `-c` + `PHPRC`. On macOS/Linux load absolute `zend_extension="…/opcache.so"` when present.
-4. **PHP catalog** — merge manifest + static-php.dev by **channel** (brew wins); build script packs `php@8.5`…`php@8.1`. Windows NTS list skips builds without download URLs and prioritizes 8.1–8.5.
-5. **Legacy sites** — records under `~/Sites` / parked external paths are kept; missing folders surface as **warning**, never break stack start; delete still refuses anything outside `~/devstack_sites`.
-6. **UI** — default window 1280×820 (min 1024×680); Services runtime row chips wrap horizontally; Add Site form is label-above-field grid; wizard no longer shows sticky stack errors over Create Site.
+1. Quote nginx main-conf paths, including `fastcgi_pass` when the value contains a space.
+2. Bootstrap MariaDB with `mariadbd --bootstrap` and the share SQL files. Keep install-db as a fallback. Rewrite the packaged install-db `basedir`.
+3. Start php-fpm with `-c` and `PHPRC`. Write absolute `zend_extension` for `opcache.so` when the module is a shared library.
+4. Merge the PHP catalog by channel. Prefer packages-macos brew trees; fill missing channels from static-php **bulk** (cli+fpm). After extract, require mysqli, OPcache, and php-fpm.
+5. When the data root contains a space, listen for php-fpm on `127.0.0.1` instead of a unix socket. Rebuild Apache `SCRIPT_FILENAME` from `DOCUMENT_ROOT` + `SCRIPT_NAME`.
+6. Ignore MariaDB plugin/connector archives when choosing a Linux server tarball.
+7. Smoke installs a second PHP channel from the catalog, not from `pick_version()`.
+8. Window 1280×820 (min 1024×680). Services chips wrap in the wide column. Add Site labels sit above fields. The wizard footer stays outside the scroll area.
+9. Legacy `~/Sites` records stay listed. A missing folder is a warning. Delete still refuses anything outside `~/devstack_sites`.
 
-## Old / parked sites handling
+## Old / parked sites
 
-- Site records pointing at `/Users/…/Sites/…` with `parked:true` stay in the list.
-- `migrate_parked_dirs` strips `~/Sites` from **parked_dirs settings** only (does not delete folders or site rows).
-- `can_delete_folder` is false outside `devstack_sites` — Delete never removes `~/Sites`.
-- Missing document roots → reachability **warning** (“Folder missing (outside DevStack sites root — not deleted)”).
-- Vhosts are still written; nginx/Apache start is not gated on those folders existing.
+- Records under `~/Sites` with `parked: true` stay in the list. Folders are not moved or deleted.
+- `migrate_parked_dirs` only drops `~/Sites` from parked-dir settings.
+- `can_delete_folder` is false outside `devstack_sites`.
+- A missing document root is reachability **warning**, and does not fail stack start.
 
-## Publishing required (manual)
-
-Do **not** publish from this agent. After merge to `main`:
-
-1. Ensure workflow `packages-macos` runs (push to `scripts/macos/**` or dispatch).
-2. Confirm release tag **`packages-macos-v1`** gains assets:
-   - `php-8.1.*-macos-aarch64.tar.gz`
-   - `php-8.2.*-macos-aarch64.tar.gz`
-   - `php-8.3.*-macos-aarch64.tar.gz`
-   - `php-8.4.*-macos-aarch64.tar.gz`
-   - `php-8.5.*-macos-aarch64.tar.gz` (if brew formula available)
-   - updated `mariadb-*-macos-aarch64.tar.gz` (install-db basedir rewrite)
-   - refreshed `manifest.json` / `SHA256SUMS`
-3. App code already points at
-   `https://github.com/markode/devstack/releases/download/packages-macos-v1/manifest.json`
-   — no URL bump needed once assets are uploaded with `--clobber`.
-4. Until those PHP assets exist, Settings/Services still list extra channels via **static-php.dev** companions (cli+fpm only). Prefer the brew packages for mysqli + opcache.so.
-
-## Verification (this branch)
+## Linux verification (this VM, data root with a space)
 
 | Check | Result |
 | --- | --- |
-| Vitest (frontend) | pass (109) |
-| `render_stack_quotes_paths_with_spaces` | pass |
-| `unix_ini_loads_opcache_so_with_absolute_path` | pass |
-| site_paths / delete refuses `~/Sites` | pass |
-| Playwright fixtures v0.4.1 (Sites / Services / Add Site) | see `docs/screenshots-v0.4.1/` |
-| macOS arm64 smoke + Windows HTTPS smoke | CI on PR |
-| Live Mac mini retest (Start, MariaDB init, OPcache, multi-PHP) | **manual after packages republish** |
+| MariaDB init | `databases/mariadb/data` populated (`ibdata1`, `mysql` via bootstrap). `mariadbd` ready on 3308. |
+| nginx | Quoted `error_log` / `pid` / `include`. `SMOKE PASS` HTTP 200 and HTTPS 200 for `smoke.test` (`DevStack OK 8.5.8`). |
+| Apache + WordPress | After the SCRIPT_FILENAME fix, `https://demo.test:8444/` and `/wp-login.php` returned 200. |
+| PHP 8.4.23 and 8.5.8 | Both installed from static-php bulk. `php -m`: mysqli + Zend OPcache. |
+| wp-admin (OPcache on, Linux, not macOS) | Authenticated `/wp-admin/` HTTP 200. Cold **192 ms**, warm **43–49 ms**. |
+| Real app window | Tauri window **1280×820**. Sites, Services, Settings → PHP, Add Site captured. |
+| Settings → PHP | Lists 8.5.8, 8.4.23, 8.3.32, 8.2.32, 8.1.34 (and 8.0.30). |
+| Add Site | Labels above fields. At 1280×820 the form fits. At 1024×680 the form scrolls; the footer stays below the fields and does not cover them. |
+| Ports | 80/443 busy on this desktop; UI showed DevStack using 8080/8443 and 8088/8444. |
+
+macOS OPcache wp-admin timing was **not** measured here (no Mac). First macOS CI run on this branch did load `zend opcache` for the then-published PHP 8.4.27 package, with a data dir that had **no** space.
+
+## CI (first commit `34bcc9e`)
+
+| Check | Result |
+| --- | --- |
+| macOS smoke (macos-latest, arm64) | success — https://github.com/markode/devstack/actions/runs/49826436422 |
+| Windows HTTPS smoke | success — https://github.com/markode/devstack/actions/runs/49826436919 |
+| packages-macos build | cancelled: runner not acquired (`The job was not acquired by Runner of type hosted`). Publish skipped on the PR. |
+
+That macOS smoke used `/Users/runner/work/_temp/devstack-e2e` (no space) and installed only PHP 8.4.27. The follow-up commit points both smoke workflows at `…/Application Support/…` and installs a second PHP version.
+
+## Publishing required (manual, after merge)
+
+Do not publish from this agent. After merge, run **packages-macos** and upload to tag `packages-macos-v1`:
+
+- `php-8.1.*`, `php-8.2.*`, `php-8.3.*`, `php-8.4.*`, and `php-8.5.*` if the brew formula exists, for `macos-aarch64` (and `macos-x86_64` if that runner is available)
+- refreshed `mariadb-*-macos-aarch64.tar.gz` (install-db basedir rewrite)
+- `manifest.json` and `SHA256SUMS`
+
+Until those brew tarballs are published, Settings can still offer 8.1–8.5 from static-php **bulk**. Prefer the brew packages for the relocatable php-fpm + `opcache.so` layout.
+
+Details: `docs/packages-macos-republish.md`.
 
 ## Screenshots
 
-- `docs/screenshots-v0.4.1/app-sites-overview.png`
-- `docs/screenshots-v0.4.1/app-services-hub.png`
-- `docs/screenshots-v0.4.1/app-add-site-wizard.png`
-- `docs/screenshots-v0.4.1/app-add-site-wizard-min.png` (1024×680)
+Real app (Linux):
 
-## Ports
+- `docs/screenshots-v0.4.1/app-sites-real.png`
+- `docs/screenshots-v0.4.1/app-services-real.png`
+- `docs/screenshots-v0.4.1/app-settings-php-real.png`
+- `docs/screenshots-v0.4.1/app-add-site-real.png`
+- `docs/screenshots-v0.4.1/app-add-site-min-real.png`
 
-Unchanged: DevStack never binds 80/443; remaps to 8080/8443 (Nginx) and 8088/8444 (Apache) when busy.
+Fixture captures from the first commit remain in the same folder.
+
+## Still manual
+
+- Retest Start on the Mac mini after this build, with `~/Library/Application Support/DevStack`.
+- Measure wp-admin on macOS with OPcache.
+- Republish `packages-macos-v1` (runner acquisition failed on the PR).
+- Confirm CI on the follow-up commit, including the spaced data path.

@@ -379,7 +379,12 @@ fn write_phpmyadmin_conf(
 }
 
 fn fastcgi_pass_value(listen: &str) -> String {
-    listen.to_string()
+    // `unix:/path with spaces/php.sock` must be quoted or nginx sees extra args.
+    if listen.contains(' ') {
+        format!("\"{listen}\"")
+    } else {
+        listen.to_string()
+    }
 }
 
 fn ensure_fastcgi_params(paths: &Paths) -> Result<()> {
@@ -669,6 +674,16 @@ mod tests {
             "unquoted error_log breaks nginx log-level parsing:\n{body}"
         );
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn fastcgi_pass_quotes_unix_socket_with_spaces() {
+        let quoted = fastcgi_pass_value("unix:/tmp/Application Support/devstack/php/php-8.4.sock");
+        assert_eq!(
+            quoted,
+            "\"unix:/tmp/Application Support/devstack/php/php-8.4.sock\""
+        );
+        assert_eq!(fastcgi_pass_value("127.0.0.1:9000"), "127.0.0.1:9000");
     }
 
     #[test]

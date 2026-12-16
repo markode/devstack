@@ -110,7 +110,7 @@ jobs:
         shell: pwsh
         env:
           # Forward slashes avoid YAML/Actions treating \t in \test-report as a tab.
-          DEVSTACK_DATA_DIR: ${{ runner.temp }}/devstack-e2e
+          DEVSTACK_DATA_DIR: ${{ runner.temp }}/Application Support/devstack-e2e
           DEVSTACK_RESET_SITES: "1"
           DEVSTACK_MATRIX_JSON: ${{ runner.temp }}/windows-matrix.json
           DEVSTACK_MATRIX_MD: ${{ github.workspace }}/docs/test-report-v0.3.6.md

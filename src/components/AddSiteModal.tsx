@@ -568,6 +568,7 @@ export function AddSiteModal({
     const setupActive = Boolean(pick);
     return (
       <div className="add-site-wizard" data-testid="add-site-modal">
+        <div className="add-site-wizard-body">
         <div className="add-site-wizard-head">
           <button
             type="button"
@@ -769,6 +770,7 @@ export function AddSiteModal({
         )}
 
         {progressLog}
+        </div>
 
         <div className="wizard-foot">
           <div className="wizard-foot-note">

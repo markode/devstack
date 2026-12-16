@@ -389,6 +389,9 @@ fn php_proxy_block(runtime: &PhpRuntime, _docroot_conf: &str) -> String {
             r#"  <FilesMatch "\.php$">
     SetHandler "proxy:{fcgi}"
   </FilesMatch>
+  # Docroots under paths with spaces (e.g. Application Support) otherwise reach
+  # php-fpm as a truncated SCRIPT_FILENAME → "Primary script unknown".
+  ProxyFCGISetEnvIf "true" SCRIPT_FILENAME "%{{reqenv:DOCUMENT_ROOT}}%{{reqenv:SCRIPT_NAME}}"
   ProxyTimeout 3600
 "#
         )
@@ -868,7 +871,7 @@ mod tests {
             );
         } else {
             assert!(block.contains("SetHandler"));
-            assert!(!block.contains("ProxyFCGISetEnvIf"));
+            assert!(block.contains("ProxyFCGISetEnvIf"));
         }
     }
 
